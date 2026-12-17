@@ -4,7 +4,7 @@
  * (Extensões > Apps Script). Veja LEIA-ME.md para instalar.
  */
 
-const VERSAO = '2.3.0';
+const VERSAO = '2.4.0';
 // Planilha "Finanças - núcleo (2027)". Usada se o script não estiver dentro da planilha.
 const PLANILHA_ID = '1nklwec4y6T5zAqLTDXaH2NaBAvOel9sDr7cS9Qva_hU';
 
@@ -19,6 +19,13 @@ const COL_LANC = 15;      // A..O são entrada; P..S são fórmulas
 const COL_FORMULAS = 16;  // P
 const N_FORMULAS = 4;     // P, Q, R, S
 const DONO_PADRAO = 'Wallace';
+// Donos que mandam um valor fixo e você paga as contas deles: a sobra fica com você
+// (conta como entrada sua) e a falta sai do seu bolso. Não entram em "Te devem".
+const DONOS_REPASSE = ['Mãe'];
+// Contas fixas: colunas I, J, K (criadas pela 2.4.0)
+const FIXAS_COLS = 11;
+const FIXAS_CAB_NOVOS = ['Tipo', 'Periodicidade', 'Mês de renovação (anual)'];
+const TIPOS_FIXA = ['Conta', 'Assinatura', 'Entrada'];
 
 /* ---------------- Web app ---------------- */
 
@@ -45,9 +52,11 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu('Berry')
     .addItem('Gerar status do mês atual', 'gerarStatusMesAtual')
     .addItem('Gerar status do próximo mês', 'gerarStatusProximoMes')
+    .addItem('Atualizar contas do mês (depois de editar Contas fixas)', 'atualizarContasDoMes')
     .addSeparator()
     .addItem('Importar dados da planilha antiga', 'importarDadosAntigos')
     .addItem('Registrar compras da amiga do PicPay', 'registrarComprasAmiga')
+    .addItem('Ajustes da versão 2.4.0 (rodar uma vez)', 'ajustesV240')
     .addSeparator()
     .addItem('Ligar automação (e-mails + Pit Stop)', 'instalarAutomacao')
     .addItem('Rodar automação agora', 'automacaoRodarAgora')
@@ -196,15 +205,60 @@ function gerarStatusProximoMes() {
 }
 function gerarStatusDoMes(ano, mes) { return gerarStatusMes_(new Date(ano, mes - 1, 1, 12)); }
 
+/* ---------- Cadastro de contas fixas (aba Contas fixas) ---------- */
+
+/** Cria as colunas Tipo, Periodicidade e Mês de renovação, se faltarem. */
+function garantirColunasFixas_() {
+  const sh = aba_(ABA.FIXAS);
+  if (sh.getMaxColumns() < FIXAS_COLS) sh.insertColumnsAfter(sh.getMaxColumns(), FIXAS_COLS - sh.getMaxColumns());
+  const cab = sh.getRange(1, 9, 1, 3).getValues()[0];
+  if (cab.some(c => c === '')) {
+    sh.getRange(1, 9, 1, 3).setValues([FIXAS_CAB_NOVOS]);
+    sh.getRange(1, 9, 1, 3).setFontWeight('bold');
+  }
+  const lista = l => SpreadsheetApp.newDataValidation().requireValueInList(l, true).setAllowInvalid(true).build();
+  sh.getRange('I2:I500').setDataValidation(lista(TIPOS_FIXA));
+  sh.getRange('J2:J500').setDataValidation(lista(['Mensal', 'Anual']));
+  sh.getRange('K2:K500').setDataValidation(SpreadsheetApp.newDataValidation()
+    .requireNumberBetween(1, 12).setAllowInvalid(true).setHelpText('Mês em que a assinatura anual renova (1 a 12).').build());
+}
+
+/** Lê a aba Contas fixas como objetos. modo: 'Cartão' (cai sozinha na fatura), 'Boleto/Pix' ou 'Entrada'. */
+function lerFixas_() {
+  const sh = aba_(ABA.FIXAS);
+  const n = Math.max(sh.getLastRow() - 1, 0);
+  if (!n) return [];
+  const cols = Math.min(FIXAS_COLS, sh.getMaxColumns());
+  const tipos = {};
+  const c = aba_(ABA.CONTAS);
+  c.getRange(2, 1, Math.max(c.getLastRow() - 1, 1), 3).getValues().forEach(r => { tipos[r[0]] = r[2]; });
+  return sh.getRange(2, 1, n, cols).getValues().map((r, i) => {
+    if (r[0] === '') return null;
+    const tipo = TIPOS_FIXA.indexOf(r[8]) >= 0 ? r[8] : (r[1] === 'Assinaturas' ? 'Assinatura' : 'Conta');
+    return {
+      linha: i + 2, nome: r[0], categoria: r[1], valor: r[2] === '' ? null : Number(r[2]),
+      dia: Number(r[3]) || null, pagaCom: r[4], dono: r[5] || DONO_PADRAO, ativa: String(r[6]) !== 'Não', obs: r[7],
+      tipo: tipo, anual: r[9] === 'Anual', mesRenov: Number(r[10]) || null,
+      modo: tipo === 'Entrada' ? 'Entrada' : tipos[r[4]] === 'Cartão de crédito' ? 'Cartão' : 'Boleto/Pix',
+    };
+  }).filter(Boolean);
+}
+
+/** A conta entra no mês? (mensal sempre; anual só no mês de renovação). mes = 0..11 */
+function entraNoMes_(f, mes) {
+  if (!f.ativa) return false;
+  if (f.anual) return f.mesRenov === mes + 1;
+  return true;
+}
+
+/* ---------------- Status mensal das contas fixas ---------------- */
+
 function gerarStatusMes_(ref) {
   const ano = ref.getFullYear(), mes = ref.getMonth();
   const chaveMes = ano + '-' + (mes + 1);
-  const fixas = aba_(ABA.FIXAS);
   const st = aba_(ABA.STATUS);
-  const nf = Math.max(fixas.getLastRow() - 1, 0);
-  if (!nf) return { criadas: 0 };
-  const lista = fixas.getRange(2, 1, nf, 7).getValues()
-    .filter(r => r[0] !== '' && String(r[6]) !== 'Não');
+  const lista = lerFixas_().filter(f => entraNoMes_(f, mes));
+  if (!lista.length) return { criadas: 0 };
 
   const ult = ultimaLinha_(st, 1);
   const existentes = new Set();
@@ -214,27 +268,120 @@ function gerarStatusMes_(ref) {
     });
   }
   const ultimoDia = new Date(ano, mes + 1, 0).getDate();
-  const novas = lista.filter(r => !existentes.has(chaveMes + '|' + r[0])).map(r => {
-    const dia = Math.min(Number(r[3]) || 1, ultimoDia);
-    return [new Date(ano, mes, 1, 12), r[0], r[2] === '' ? '' : Number(r[2]),
-            new Date(ano, mes, dia, 12), 'Pendente', '', ''];
+  const novas = lista.filter(f => !existentes.has(chaveMes + '|' + f.nome)).map(f => {
+    const venc = new Date(ano, mes, Math.min(f.dia || 1, ultimoDia), 12);
+    return [new Date(ano, mes, 1, 12), f.nome, f.valor === null ? '' : f.valor, venc,
+            f.modo === 'Entrada' ? 'A receber' : 'Pendente', '', ''];
   });
   if (novas.length) st.getRange(ult + 1, 1, novas.length, 7).setValues(novas);
+  lancarAutomaticasNoCartao_(ano, mes);
   return { criadas: novas.length };
 }
 
+/**
+ * Contas que caem sozinhas no cartão (Spotify, Netflix, Claude...): cria o lançamento
+ * de crédito no dia do vencimento e marca o status como "No cartão". Só no mês atual e no próximo.
+ */
+function lancarAutomaticasNoCartao_(ano, mes) {
+  const h = new Date(), k = ano * 12 + mes, agora = h.getFullYear() * 12 + h.getMonth();
+  if (k < agora || k > agora + 1) return 0; // só mês atual e próximo
+  const fixas = {};
+  lerFixas_().forEach(f => { fixas[f.nome] = f; });
+  const st = aba_(ABA.STATUS);
+  const ult = ultimaLinha_(st, 1);
+  if (ult < 2) return 0;
+  const v = st.getRange(2, 1, ult - 1, 7).getValues();
+  let n = 0;
+  v.forEach((r, i) => {
+    if (!(r[0] instanceof Date) || r[0].getFullYear() !== ano || r[0].getMonth() !== mes) return;
+    const f = fixas[r[1]];
+    if (!f || f.modo !== 'Cartão' || r[4] !== 'Pendente' || r[6] || !(Number(r[2]) > 0)) return;
+    const data = r[3] instanceof Date ? r[3] : new Date(ano, mes, 1, 12);
+    const res = addLancamento({
+      data: fmt_(data), descricao: f.nome, tipo: 'Despesa', valor: Number(r[2]),
+      categoria: f.categoria || '', conta: f.pagaCom, forma: 'Crédito', dono: f.dono,
+      parcelas: 1, origem: 'Script contas fixas', obs: 'Automática no cartão',
+    });
+    st.getRange(i + 2, 5, 1, 3).setValues([['No cartão', data, res.id]]);
+    n++;
+  });
+  return n;
+}
+
+/**
+ * Depois de editar a aba Contas fixas: arruma o mês atual (e o próximo, se já gerado).
+ * Tira contas desativadas ou apagadas que ainda estão pendentes, corrige vencimento e valor
+ * das pendentes, cria as que faltam e lança as automáticas no cartão.
+ */
+function atualizarContasDoMes() {
+  const msg = atualizarContasDoMes_();
+  try { SpreadsheetApp.getUi().alert(msg); } catch (e) {}
+  return msg;
+}
+function atualizarContasDoMes_() {
+  const h = new Date();
+  const r1 = arrumarStatusMes_(h.getFullYear(), h.getMonth());
+  const prox = new Date(h.getFullYear(), h.getMonth() + 1, 1, 12);
+  const r2 = arrumarStatusMes_(prox.getFullYear(), prox.getMonth(), true);
+  const msg = 'Contas do mês atualizadas. Removidas: ' + (r1.removidas + r2.removidas) +
+    ', criadas: ' + (r1.criadas + r2.criadas) + '.';
+  return msg;
+}
+
+function arrumarStatusMes_(ano, mes, soSeExistir) {
+  const st = aba_(ABA.STATUS);
+  const fixas = {};
+  lerFixas_().forEach(f => { fixas[f.nome] = f; });
+  const ult = ultimaLinha_(st, 1);
+  const v = ult >= 2 ? st.getRange(2, 1, ult - 1, 7).getValues() : [];
+  const doMes = v.map((r, i) => ({ r: r, linha: i + 2 }))
+    .filter(o => o.r[0] instanceof Date && o.r[0].getFullYear() === ano && o.r[0].getMonth() === mes);
+  if (soSeExistir && !doMes.length) return { removidas: 0, criadas: 0 };
+  const ultimoDia = new Date(ano, mes + 1, 0).getDate();
+  const apagar = [];
+  doMes.forEach(o => {
+    const r = o.r, f = fixas[r[1]];
+    const aberta = (r[4] === 'Pendente' || r[4] === 'A receber') && !r[6];
+    if (!aberta) return;
+    if (!f || !entraNoMes_(f, mes)) { apagar.push(o.linha); return; }
+    const venc = new Date(ano, mes, Math.min(f.dia || 1, ultimoDia), 12);
+    st.getRange(o.linha, 3, 1, 3).setValues([[f.valor === null ? '' : f.valor, venc,
+      f.modo === 'Entrada' ? 'A receber' : 'Pendente']]);
+  });
+  apagar.sort((a, b) => b - a).forEach(l => st.deleteRow(l));
+  const g = gerarStatusMes_(new Date(ano, mes, 1, 12));
+  return { removidas: apagar.length, criadas: g.criadas };
+}
+
 function getStatusMes(ano, mes) {
-  gerarStatusDoMes(ano, mes);
+  const h = new Date();
+  // Não cria status de meses que já passaram (só mostra o que existe)
+  if (ano * 12 + mes - 1 >= h.getFullYear() * 12 + h.getMonth()) gerarStatusDoMes(ano, mes);
+  const fixas = {};
+  lerFixas_().forEach(f => { fixas[f.nome] = f; });
   const st = aba_(ABA.STATUS);
   const ult = ultimaLinha_(st, 1);
   if (ult < 2) return [];
   return st.getRange(2, 1, ult - 1, 7).getValues().map((r, i) => ({ r: r, linha: i + 2 }))
     .filter(o => o.r[0] instanceof Date && o.r[0].getFullYear() === ano && o.r[0].getMonth() === mes - 1)
-    .map(o => ({
-      linha: o.linha, conta: o.r[1], valor: o.r[2] === '' ? null : o.r[2],
-      vencimento: o.r[3] instanceof Date ? fmt_(o.r[3], 'dd/MM') : '',
-      status: o.r[4], pagoEm: o.r[5] instanceof Date ? fmt_(o.r[5], 'dd/MM') : '',
-    }));
+    .map(o => {
+      const f = fixas[o.r[1]] || {};
+      return {
+        linha: o.linha, conta: o.r[1], valor: o.r[2] === '' ? null : o.r[2],
+        vencimento: o.r[3] instanceof Date ? fmt_(o.r[3], 'dd/MM') : '',
+        status: o.r[4], pagoEm: o.r[5] instanceof Date ? fmt_(o.r[5], 'dd/MM') : '',
+        modo: f.modo || 'Boleto/Pix', tipo: f.tipo || 'Conta', pagaCom: f.pagaCom || '', dono: f.dono || DONO_PADRAO,
+      };
+    });
+}
+
+/** Assinaturas ativas (mensais e anuais), para a tela. */
+function getAssinaturas() {
+  const itens = lerFixas_().filter(f => f.ativa && f.tipo === 'Assinatura').map(f => ({
+    nome: f.nome, valor: f.valor, anual: f.anual, mesRenov: f.mesRenov, pagaCom: f.pagaCom, dia: f.dia,
+  }));
+  const porMes = itens.reduce((s, i) => s + (Number(i.valor) || 0) / (i.anual ? 12 : 1), 0);
+  return { itens: itens, porMes: Math.round(porMes * 100) / 100 };
 }
 
 /**
@@ -244,7 +391,7 @@ function getStatusMes(ano, mes) {
 function marcarPago(linha, valor, dataStr) {
   const st = aba_(ABA.STATUS);
   const r = st.getRange(linha, 1, 1, 7).getValues()[0];
-  if (r[4] === 'Pago') return { ok: true, jaPago: true };
+  if (['Pago', 'Recebido', 'No cartão'].indexOf(r[4]) >= 0) return { ok: true, jaPago: true };
   const fixas = aba_(ABA.FIXAS);
   const cad = fixas.getRange(2, 1, Math.max(fixas.getLastRow() - 1, 1), 6).getValues()
     .find(x => x[0] === r[1]) || [];
@@ -253,6 +400,17 @@ function marcarPago(linha, valor, dataStr) {
   const data = dataStr ? parseData_(dataStr) : new Date();
   const conta = cad[4] || '';
   const tipoConta = tipoDaConta_(conta);
+  const fx = lerFixas_().find(x => x.nome === r[1]);
+  if (fx && fx.modo === 'Entrada') {
+    const dono = fx.dono || DONO_PADRAO;
+    const rec = addLancamento({
+      data: fmt_(data), descricao: r[1], tipo: dono === DONO_PADRAO ? 'Receita' : 'Reembolso de terceiro', valor: v,
+      categoria: fx.categoria || '', conta: conta || 'Itaú conta', forma: 'Pix',
+      dono: dono, parcelas: 1, origem: 'Script contas fixas',
+    });
+    st.getRange(linha, 3, 1, 5).setValues([[v, r[3], 'Recebido', data, rec.id]]);
+    return { ok: true, id: rec.id };
+  }
   const res = addLancamento({
     data: fmt_(data), descricao: r[1], tipo: 'Despesa', valor: v,
     categoria: cad[1] || '', conta: conta || 'Itaú conta',
@@ -278,7 +436,7 @@ function getResumo(ano, mes) {
   const out = {
     receitas: 0, despesasMinhas: 0, despesasTerceiros: 0, reembolsos: 0, faturas: 0,
     porCategoria: {}, aReceber: {}, comprometidoMeu: 0, comprometidoTerceiros: 0,
-    porMesFuturo: {}, ultimos: [],
+    porMesFuturo: {}, ultimos: [], repasse: {},
   };
   if (ult < 2) return out;
   const v = sh.getRange(2, 1, ult - 1, 19).getValues();
@@ -289,8 +447,15 @@ function getResumo(ano, mes) {
     if (!id || !(pag instanceof Date)) return;
     const val = Number(valor) || 0;
     const meu = dono === DONO_PADRAO;
-    if (tipo === 'Despesa' && !meu) out.aReceber[dono] = (out.aReceber[dono] || 0) + val;
-    if (tipo === 'Reembolso de terceiro') out.aReceber[dono] = (out.aReceber[dono] || 0) - val;
+    const repasse = DONOS_REPASSE.indexOf(dono) >= 0;
+    if (repasse && pag.getFullYear() === ano && pag.getMonth() === mes - 1) {
+      const x = out.repasse[dono] = out.repasse[dono] || { recebido: 0, pago: 0 };
+      if (tipo === 'Reembolso de terceiro') x.recebido += val;
+      if (tipo === 'Despesa') x.pago += val;
+    }
+    if (repasse) { /* não entra em "Te devem" */ }
+    else if (tipo === 'Despesa' && !meu) out.aReceber[dono] = (out.aReceber[dono] || 0) + val;
+    if (tipo === 'Reembolso de terceiro' && !repasse) out.aReceber[dono] = (out.aReceber[dono] || 0) - val;
     if (tipo === 'Despesa' && pag > hoje) {
       if (meu) out.comprometidoMeu += val; else out.comprometidoTerceiros += val;
       const k = fmt_(pag, 'MM/yyyy');
@@ -326,6 +491,7 @@ function getTudo(ano, mes, comConfig) {
     lancamentos: getLancamentosMes(ano, mes),
     patrimonio: typeof getPatrimonio === 'function' ? getPatrimonio(ano, mes) : null,
     paraRevisar: typeof getParaRevisar === 'function' ? getParaRevisar() : [],
+    assinaturas: getAssinaturas(),
   };
   if (comConfig) out.config = getConfig();
   return out;

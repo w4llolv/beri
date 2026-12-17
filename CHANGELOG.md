@@ -1,5 +1,13 @@
 # Versões
 
+## Apps Script 2.4.0 (17/12/2026)
+- Contas fixas: novas colunas Tipo (Conta / Assinatura / Entrada), Periodicidade (Mensal / Anual) e Mês de renovação.
+- Contas pagas com cartão de crédito viram compra automática na fatura (status "No cartão"); boleto/Pix continuam com o botão Paguei.
+- Aba Contas: "Pagar (boleto ou Pix)", "A receber", "No cartão, automático" e lista de Assinaturas (mensais e anuais) com o custo por mês.
+- Repasse fixo de terceiro (Mãe): sobra fica com você, falta sai do seu bolso; quadro "Conta da mãe" na Análise; fora de "Te devem".
+- Menu: "Atualizar contas do mês" e "Ajustes da versão 2.4.0".
+- Arquivos alterados: Code.gs, Importacao.gs (só no zip), Index.html, Scripts.html.
+
 ## Apps Script 2.2.1 (17/12/2026)
 - Automação: fatura Nubank em CSV com valores "43,00"; estorno cancela a compra; parcelas na fatura certa; regras de categoria ajustadas. Só `Automacao.gs` mudou.
 

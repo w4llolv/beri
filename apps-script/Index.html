@@ -126,8 +126,16 @@
     <!-- ============ CONTAS FIXAS ============ -->
     <section class="view" id="v-contas">
       <div class="kpis" id="kpisContas"></div>
-      <div class="sec-tit"><h2>Contas fixas do mês</h2></div>
+      <div class="sec-tit"><h2>Pagar (boleto ou Pix)</h2></div>
       <div class="card lista" id="listaContas"></div>
+      <div id="blocoReceber" hidden>
+        <div class="sec-tit"><h2>A receber</h2></div>
+        <div class="card lista" id="listaReceberFixas"></div>
+      </div>
+      <div class="sec-tit"><h2>No cartão, automático</h2></div>
+      <div class="card lista" id="listaCartao"></div>
+      <div class="sec-tit"><h2>Assinaturas</h2><span class="mut num" id="totAssin" style="font-size:13px"></span></div>
+      <div class="card lista" id="listaAssin"></div>
     </section>
 
     <!-- ============ ANÁLISE ============ -->
@@ -136,6 +144,10 @@
       <div class="card" id="cardCategorias"></div>
       <div class="sec-tit"><h2>Parcelas e compromissos futuros</h2></div>
       <div class="card" id="cardFuturo"></div>
+      <div id="blocoRepasse" hidden>
+        <div class="sec-tit"><h2>Conta da mãe</h2></div>
+        <div class="card lista" id="cardRepasse"></div>
+      </div>
       <div class="sec-tit"><h2>Quem te deve</h2></div>
       <div class="card lista" id="cardReceber"></div>
       <div class="sec-tit"><h2>Dinheiro guardado</h2></div>
@@ -200,9 +212,9 @@
     <form id="formPagar" autocomplete="off">
       <div class="mut" id="pagarNome" style="font-size:14px"></div>
       <div class="valor-grande"><span>R$</span><input id="pValor" inputmode="decimal" placeholder="0,00" aria-label="Valor pago"></div>
-      <div class="campo"><label for="pData">Data do pagamento</label><input id="pData" type="date"></div>
-      <div class="dica">O gasto entra no extrato automaticamente.</div>
-      <div class="rodape-sheet"><button type="submit" class="btn pri larga"><svg class="i"><use href="#i-circle-check-big"/></svg>Paguei</button></div>
+      <div class="campo"><label for="pData" id="pDataLbl">Data do pagamento</label><input id="pData" type="date"></div>
+      <div class="dica" id="pagarDica">O gasto entra no extrato automaticamente.</div>
+      <div class="rodape-sheet"><button type="submit" class="btn pri larga"><svg class="i"><use href="#i-circle-check-big"/></svg><span id="pagarBtn">Paguei</span></button></div>
     </form>
   </section>
 

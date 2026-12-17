@@ -145,25 +145,36 @@
 
   function vazio(icone, txt) { return `<div class="vazio">${ic(icone)}${txt}</div>`; }
 
+  const FEITA = ['Pago', 'Recebido', 'No cartão'];
+  function feita(c) { return FEITA.indexOf(c.status) >= 0; }
+  function repasseAjuste(r) { return Object.values(r.repasse || {}).reduce((s, x) => s + x.recebido - x.pago, 0); }
   function statusConta(c) {
     if (c.status === 'Pago') return ['pago', 'Pago ' + c.pagoEm];
+    if (c.status === 'Recebido') return ['pago', 'Recebido ' + c.pagoEm];
+    if (c.status === 'No cartão') return ['pago', 'Na fatura · ' + c.vencimento];
+    if (c.modo === 'Cartão') return ['pend', 'Cai no cartão ' + (c.vencimento || '')];
+    if (c.modo === 'Entrada') return ['pend', c.vencimento ? 'Chega ' + c.vencimento : 'A receber'];
     const [d, m] = (c.vencimento || '').split('/').map(Number);
     const venc = d ? new Date(st.ano, (m || st.mes) - 1, d, 23) : null;
     return venc && venc < new Date() ? ['atras', 'Atrasada'] : ['pend', c.vencimento ? 'Vence ' + c.vencimento : 'Pendente'];
   }
   function itemConta(c, comBotao) {
     const [cls, txt] = statusConta(c);
-    const acao = c.status !== 'Pago' && comBotao
-      ? `<button type="button" class="btn sec mini" data-pagar="${c.linha}">${ic('check', 'sm')}Paguei</button>`
+    const comAcao = !feita(c) && comBotao && c.modo !== 'Cartão';
+    const acao = comAcao
+      ? `<button type="button" class="btn sec mini" data-pagar="${c.linha}">${ic('check', 'sm')}${c.modo === 'Entrada' ? 'Recebi' : 'Paguei'}</button>`
       : `<span class="badge ${cls}">${esc(txt)}</span>`;
-    return `<div class="item"><div class="ic ${cls === 'pago' ? 't-green' : cls === 'atras' ? 't-red' : 't-amber'}">${ic(cls === 'pago' ? 'circle-check-big' : 'clock')}</div>
-      <div class="corpo"><div class="t1">${esc(c.conta)}</div><div class="t2">${c.valor != null ? brl(c.valor) : 'valor a definir'}${comBotao && c.status !== 'Pago' ? ' · ' + esc(txt) : ''}</div></div>
+    const icone = c.modo === 'Cartão' ? 'credit-card' : c.modo === 'Entrada' ? 'handshake' : cls === 'pago' ? 'circle-check-big' : 'clock';
+    const extra = [c.dono && c.dono !== EU ? c.dono : '', c.modo === 'Cartão' ? c.pagaCom : ''].filter(Boolean).join(' · ');
+    return `<div class="item"><div class="ic ${cls === 'pago' ? 't-green' : cls === 'atras' ? 't-red' : c.modo === 'Entrada' ? 't-blue' : 't-amber'}">${ic(icone)}</div>
+      <div class="corpo"><div class="t1">${esc(c.conta)}</div><div class="t2">${c.valor != null ? brl(c.valor) : 'valor a definir'}${comAcao ? ' · ' + esc(txt) : ''}${extra ? ' · ' + esc(extra) : ''}</div></div>
       <div class="dir">${acao}</div></div>`;
   }
 
   function renderInicio() {
     const r = st.dados.resumo;
-    const sobra = r.receitas - r.despesasMinhas;
+    const ajuste = repasseAjuste(r); // sobra do repasse da mãe fica com você; falta sai do seu bolso
+    const sobra = r.receitas - r.despesasMinhas + ajuste;
     $('heroSobra').innerHTML = `<small>R$</small>${(sobra).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     $('heroSobra').className = 'valor num ' + (sobra < 0 ? 'neg' : '');
     $('heroEntrou').textContent = brl(r.receitas);
@@ -172,8 +183,8 @@
     $('kReceber').textContent = brlCurto(totalReceber(r));
     $('kFuturo').textContent = brlCurto(r.comprometidoMeu);
 
-    const contas = st.dados.status || [];
-    const pend = contas.filter(c => c.status !== 'Pago');
+    const contas = (st.dados.status || []).filter(c => c.modo !== 'Cartão');
+    const pend = contas.filter(c => !feita(c));
     $('pontoContas').hidden = !pend.length;
     $('inicioContas').innerHTML = !contas.length ? vazio('calendar-check', 'Nenhuma conta fixa neste mês.')
       : !pend.length ? vazio('circle-check-big', 'Todas as ' + contas.length + ' contas do mês estão pagas.')
@@ -205,16 +216,30 @@
   }
 
   function renderContas() {
-    const contas = st.dados.status || [];
-    const pagas = contas.filter(c => c.status === 'Pago');
+    const todas = st.dados.status || [];
     const soma = a => a.reduce((s, c) => s + (Number(c.valor) || 0), 0);
+    const pagar = todas.filter(c => c.modo === 'Boleto/Pix');
+    const cartao = todas.filter(c => c.modo === 'Cartão');
+    const receber = todas.filter(c => c.modo === 'Entrada');
+    const falta = soma(pagar.filter(c => !feita(c)));
     $('kpisContas').innerHTML = `
-      <div class="kpi"><div class="ic t-berry">${ic('calendar-check', 'sm')}</div><div class="v num">${contas.length}</div><div class="l">Contas no mês</div></div>
-      <div class="kpi"><div class="ic t-green">${ic('circle-check-big', 'sm')}</div><div class="v num">${brlCurto(soma(pagas))}</div><div class="l">Pago</div></div>
-      <div class="kpi"><div class="ic t-amber">${ic('clock', 'sm')}</div><div class="v num">${brlCurto(soma(contas) - soma(pagas))}</div><div class="l">Falta pagar</div></div>`;
-    const ord = contas.slice().sort((a, b) => (a.status === 'Pago') - (b.status === 'Pago'));
-    $('listaContas').innerHTML = ord.length ? ord.map(c => itemConta(c, true)).join('')
-      : vazio('calendar-check', 'Nenhuma conta fixa. Cadastre na aba "Contas fixas" da planilha.');
+      <div class="kpi"><div class="ic t-amber">${ic('clock', 'sm')}</div><div class="v num">${brlCurto(falta)}</div><div class="l">Falta pagar</div></div>
+      <div class="kpi"><div class="ic t-green">${ic('circle-check-big', 'sm')}</div><div class="v num">${brlCurto(soma(pagar.filter(feita)))}</div><div class="l">Pago</div></div>
+      <div class="kpi"><div class="ic t-berry">${ic('credit-card', 'sm')}</div><div class="v num">${brlCurto(soma(cartao))}</div><div class="l">No cartão</div></div>`;
+    const ord = a => a.slice().sort((x, y) => feita(x) - feita(y));
+    $('listaContas').innerHTML = pagar.length ? ord(pagar).map(c => itemConta(c, true)).join('')
+      : vazio('calendar-check', 'Nenhuma conta de boleto ou Pix neste mês.');
+    $('blocoReceber').hidden = !receber.length;
+    $('listaReceberFixas').innerHTML = ord(receber).map(c => itemConta(c, true)).join('');
+    $('listaCartao').innerHTML = cartao.length ? cartao.map(c => itemConta(c, false)).join('')
+      : vazio('credit-card', 'Nada automático no cartão neste mês.');
+
+    const a = st.dados.assinaturas || { itens: [], porMes: 0 };
+    $('totAssin').textContent = a.itens.length ? 'cerca de ' + brl(a.porMes) + '/mês' : '';
+    $('listaAssin').innerHTML = a.itens.length ? a.itens.map(i => `<div class="item"><div class="ic t-berry">${ic(i.anual ? 'calendar-clock' : 'refresh-cw')}</div>
+        <div class="corpo"><div class="t1">${esc(i.nome)}</div><div class="t2">${i.anual ? 'Anual' + (i.mesRenov ? ', renova em ' + MES_CURTO[i.mesRenov - 1] : ', mês a definir') : 'Mensal' + (i.dia ? ', dia ' + i.dia : '')}${i.pagaCom ? ' · ' + esc(i.pagaCom) : ''}</div></div>
+        <div class="dir"><div class="val num">${i.valor != null ? brl(i.valor) : '–'}</div><div class="t2">${i.anual ? 'por ano' : 'por mês'}</div></div></div>`).join('')
+      : vazio('refresh-cw', 'Nenhuma assinatura ativa.');
   }
 
   function renderAnalise() {
@@ -239,6 +264,15 @@
         <div class="corpo"><div class="t1">${esc(p)}</div><div class="t2">${v > 0 ? 'falta te pagar' : 'pagou a mais'}</div></div>
         <div class="dir"><div class="val num">${brl(Math.abs(v))}</div></div></div>`).join('')
       : vazio('handshake', 'Ninguém te deve nada.');
+
+    const rep = Object.entries(r.repasse || {});
+    $('blocoRepasse').hidden = !rep.length;
+    $('cardRepasse').innerHTML = rep.map(([quem, x]) => {
+      const saldo = x.recebido - x.pago;
+      return `<div class="item"><div class="ic t-blue">${ic('handshake')}</div><div class="corpo"><div class="t1">Recebido</div><div class="t2">repasse de ${esc(quem)}</div></div><div class="dir"><div class="val num pos">${brl(x.recebido)}</div></div></div>
+        <div class="item"><div class="ic t-amber">${ic('receipt')}</div><div class="corpo"><div class="t1">Contas dela pagas</div></div><div class="dir"><div class="val num">${brl(x.pago)}</div></div></div>
+        <div class="item"><div class="ic ${saldo >= 0 ? 't-green' : 't-red'}">${ic(saldo >= 0 ? 'piggy-bank' : 'wallet')}</div><div class="corpo"><div class="t1">${saldo >= 0 ? 'Fica com você' : 'Você cobriu'}</div><div class="t2">já entra na sobra do mês</div></div><div class="dir"><div class="val num ${saldo >= 0 ? 'pos' : 'neg'}">${brl(Math.abs(saldo))}</div></div></div>`;
+    }).join('');
 
     const p = st.dados.patrimonio;
     $('cardGuardado').innerHTML = p && p.itens.length ? `<div class="item"><div class="ic t-green">${ic('piggy-bank')}</div><div class="corpo"><div class="t1">Total seu</div><div class="t2">último saldo de cada lugar</div></div><div class="dir"><div class="val num pos">${brl(p.totalMeu)}</div></div></div>` +
@@ -340,6 +374,12 @@
     if (!c) return;
     st.pagarLinha = c.linha;
     $('pagarNome').textContent = c.conta;
+    const ent = c.modo === 'Entrada';
+    $('tPagar').textContent = ent ? 'Marcar como recebido' : 'Marcar como paga';
+    $('pagarBtn').textContent = ent ? 'Recebi' : 'Paguei';
+    $('pDataLbl').textContent = ent ? 'Data em que chegou' : 'Data do pagamento';
+    $('pagarDica').textContent = ent ? 'A entrada vai para o extrato e para a conta da ' + (c.dono || '') + '.' : 'O gasto entra no extrato automaticamente.';
+    st.pagarEntrada = ent;
     $('pValor').value = c.valor != null ? String(c.valor).replace('.', ',') : '';
     $('pData').value = hojeISO();
     abrir('sheetPagar');
@@ -350,7 +390,7 @@
     if (!(v > 0)) { toast('Informe o valor pago.', true); return; }
     ocupado(true, 'Registrando…');
     chamar('marcarPago', [st.pagarLinha, v, $('pData').value]).then(() => {
-      ocupado(false); fechar(); toast('Conta marcada como paga.'); carregar(false);
+      ocupado(false); fechar(); toast(st.pagarEntrada ? 'Entrada registrada.' : 'Conta marcada como paga.'); carregar(false);
     }).catch(e => { ocupado(false); toast(msgErro(e), true); });
   }
 
