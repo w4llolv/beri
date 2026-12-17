@@ -1,5 +1,9 @@
 # Versões
 
+## Apps Script 2.6.0 (17/12/2026)
+- Contas fixas: Tipo "Reserva" (valor separado por mês para gasto variável) e coluna L "Palavras da reserva". Início mostra "Reservas do mês" com quanto já foi gasto.
+- Menu de ajustes único (2.6.0) que inclui os da 2.4 e 2.5.
+
 ## Apps Script 2.5.1 (17/12/2026)
 - Corrige: assinatura desativada não vira mais lançamento "No cartão" (o ajuste apaga as que foram criadas).
 - Contas fixas conferidas com os extratos de dezembro (Claude no Itaú virtual, Kung Fu em parcelas, internet no Nubank).

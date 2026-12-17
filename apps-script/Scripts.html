@@ -183,6 +183,17 @@
     $('kReceber').textContent = brlCurto(totalReceber(r));
     $('kFuturo').textContent = brlCurto(r.comprometidoMeu);
 
+    const res = st.dados.reservas || [];
+    $('blocoReservas').hidden = !res.length;
+    $('cardReservas').innerHTML = res.map(x => {
+      const pct = x.reservado ? x.gasto / x.reservado * 100 : 0, resto = x.reservado - x.gasto;
+      return `<div class="bar-row"><div class="top">
+        <div class="ic t-berry" style="width:30px;height:30px;border-radius:10px;display:grid;place-items:center">${ic(ICONE_CAT[x.categoria] || 'wallet', 'sm')}</div>
+        <span class="nome">${esc(x.nome)}</span><b class="num">${brl(x.gasto)}</b><span class="mut num" style="font-size:12px">de ${brlCurto(x.reservado)}</span></div>
+        <div class="barra"><i style="width:${Math.min(100, Math.max(3, pct))}%;${resto < 0 ? 'background:var(--red)' : ''}"></i></div>
+        <div class="mut" style="font-size:12.5px;margin-top:6px">${resto >= 0 ? 'Ainda tem ' + brl(resto) : 'Passou ' + brl(-resto)} · ${x.vezes} ${x.vezes === 1 ? 'vez' : 'vezes'} no mês</div></div>`;
+    }).join('');
+
     const contas = (st.dados.status || []).filter(c => c.modo !== 'Cartão');
     const pend = contas.filter(c => !feita(c));
     $('pontoContas').hidden = !pend.length;

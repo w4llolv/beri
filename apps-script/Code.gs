@@ -4,7 +4,7 @@
  * (Extensões > Apps Script). Veja LEIA-ME.md para instalar.
  */
 
-const VERSAO = '2.5.1';
+const VERSAO = '2.6.0';
 // Planilha "Finanças - núcleo (2027)". Usada se o script não estiver dentro da planilha.
 const PLANILHA_ID = '1nklwec4y6T5zAqLTDXaH2NaBAvOel9sDr7cS9Qva_hU';
 
@@ -31,9 +31,10 @@ const ETIQUETA_REEMBOLSO = 'Reembolso plano de saúde';
 // deste dia conta no resumo do mês seguinte (o extrato continua mostrando a data real).
 const DIA_SALARIO_MES_SEGUINTE = 25;
 // Contas fixas: colunas I, J, K (criadas pela 2.4.0)
-const FIXAS_COLS = 11;
-const FIXAS_CAB_NOVOS = ['Tipo', 'Periodicidade', 'Mês de renovação (anual)'];
-const TIPOS_FIXA = ['Conta', 'Assinatura', 'Entrada'];
+const FIXAS_COLS = 12;
+const FIXAS_CAB_NOVOS = ['Tipo', 'Periodicidade', 'Mês de renovação (anual)', 'Palavras da reserva'];
+// Reserva = valor separado todo mês para um gasto que varia (ex.: almoço do trabalho)
+const TIPOS_FIXA = ['Conta', 'Assinatura', 'Entrada', 'Reserva'];
 
 /* ---------------- Web app ---------------- */
 
@@ -64,7 +65,7 @@ function onOpen() {
     .addSeparator()
     .addItem('Importar dados da planilha antiga', 'importarDadosAntigos')
     .addItem('Registrar compras da amiga do PicPay', 'registrarComprasAmiga')
-    .addItem('Ajustes da versão 2.5.0 (rodar uma vez)', 'ajustesV250')
+    .addItem('Ajustes da versão 2.6.0 (rodar uma vez)', 'ajustesV250')
     .addSeparator()
     .addItem('Ligar automação (e-mails + Pit Stop)', 'instalarAutomacao')
     .addItem('Rodar automação agora', 'automacaoRodarAgora')
@@ -220,10 +221,11 @@ function gerarStatusDoMes(ano, mes) { return gerarStatusMes_(new Date(ano, mes -
 function garantirColunasFixas_() {
   const sh = aba_(ABA.FIXAS);
   if (sh.getMaxColumns() < FIXAS_COLS) sh.insertColumnsAfter(sh.getMaxColumns(), FIXAS_COLS - sh.getMaxColumns());
-  const cab = sh.getRange(1, 9, 1, 3).getValues()[0];
+  const cab = sh.getRange(1, 9, 1, 4).getValues()[0];
   if (cab.some(c => c === '')) {
-    sh.getRange(1, 9, 1, 3).setValues([FIXAS_CAB_NOVOS]);
-    sh.getRange(1, 9, 1, 3).setFontWeight('bold');
+    sh.getRange(1, 9, 1, 4).setValues([FIXAS_CAB_NOVOS]);
+    sh.getRange(1, 9, 1, 4).setFontWeight('bold');
+    sh.getRange(1, 12).setNote('Só para Tipo = Reserva: partes da descrição que contam nesta reserva, separadas por ; (ex.: JMRC;JULY). Vazio = conta toda a categoria.');
   }
   const lista = l => SpreadsheetApp.newDataValidation().requireValueInList(l, true).setAllowInvalid(true).build();
   sh.getRange('I2:I500').setDataValidation(lista(TIPOS_FIXA));
@@ -248,14 +250,15 @@ function lerFixas_() {
       linha: i + 2, nome: r[0], categoria: r[1], valor: r[2] === '' ? null : Number(r[2]),
       dia: Number(r[3]) || null, pagaCom: r[4], dono: r[5] || DONO_PADRAO, ativa: String(r[6]) !== 'Não', obs: r[7],
       tipo: tipo, anual: r[9] === 'Anual', mesRenov: Number(r[10]) || null,
-      modo: tipo === 'Entrada' ? 'Entrada' : tipos[r[4]] === 'Cartão de crédito' ? 'Cartão' : 'Boleto/Pix',
+      palavras: String(r[11] || '').split(';').map(x => x.trim().toUpperCase()).filter(Boolean),
+      modo: tipo === 'Reserva' ? 'Reserva' : tipo === 'Entrada' ? 'Entrada' : tipos[r[4]] === 'Cartão de crédito' ? 'Cartão' : 'Boleto/Pix',
     };
   }).filter(Boolean);
 }
 
 /** A conta entra no mês? (mensal sempre; anual só no mês de renovação). mes = 0..11 */
 function entraNoMes_(f, mes) {
-  if (!f.ativa) return false;
+  if (!f.ativa || f.tipo === 'Reserva') return false;
   if (f.anual) return f.mesRenov === mes + 1;
   return true;
 }
@@ -384,6 +387,29 @@ function getStatusMes(ano, mes) {
     });
 }
 
+/**
+ * Reservas do mês (ex.: almoço do trabalho, R$ 400): quanto já foi gasto, pela data da compra,
+ * nos seus lançamentos cuja descrição tem uma das palavras (ou, sem palavras, na mesma categoria).
+ */
+function getReservas(ano, mes) {
+  const res = lerFixas_().filter(f => f.ativa && f.tipo === 'Reserva');
+  if (!res.length) return [];
+  const sh = aba_(ABA.LANC);
+  const ult = ultimaLinha_(sh, 1);
+  const v = ult >= 2 ? sh.getRange(2, 1, ult - 1, 9).getValues() : [];
+  return res.map(f => {
+    let gasto = 0, n = 0;
+    v.forEach(r => {
+      if (!r[0] || r[3] !== 'Despesa' || r[8] !== DONO_PADRAO || !(r[1] instanceof Date)) return;
+      if (r[1].getFullYear() !== ano || r[1].getMonth() !== mes - 1) return;
+      const desc = String(r[2]).toUpperCase();
+      const casa = f.palavras.length ? f.palavras.some(p => desc.indexOf(p) >= 0) : r[5] === f.categoria;
+      if (casa) { gasto += Number(r[4]) || 0; n++; }
+    });
+    return { nome: f.nome, categoria: f.categoria, reservado: f.valor || 0, gasto: Math.round(gasto * 100) / 100, vezes: n };
+  });
+}
+
 /** Assinaturas ativas (mensais e anuais), para a tela. */
 function getAssinaturas() {
   const itens = lerFixas_().filter(f => f.ativa && f.tipo === 'Assinatura').map(f => ({
@@ -505,6 +531,7 @@ function getTudo(ano, mes, comConfig) {
     patrimonio: typeof getPatrimonio === 'function' ? getPatrimonio(ano, mes) : null,
     paraRevisar: typeof getParaRevisar === 'function' ? getParaRevisar() : [],
     assinaturas: getAssinaturas(),
+    reservas: getReservas(ano, mes),
   };
   if (comConfig) out.config = getConfig();
   return out;
