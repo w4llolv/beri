@@ -1,10 +1,10 @@
 /**
- * Tesouro - app de finanças (núcleo)
+ * Berry - app de finanças (núcleo)
  * Cole este arquivo no Apps Script da planilha "Finanças - núcleo (2027)"
  * (Extensões > Apps Script). Veja LEIA-ME.md para instalar.
  */
 
-const VERSAO = '1.1.0';
+const VERSAO = '1.2.0';
 // Planilha "Finanças - núcleo (2027)". Usada se o script não estiver dentro da planilha.
 const PLANILHA_ID = '1nklwec4y6T5zAqLTDXaH2NaBAvOel9sDr7cS9Qva_hU';
 
@@ -25,16 +25,16 @@ const DONO_PADRAO = 'Wallace';
 function doGet(e) {
   // Teste rápido da implantação: abra o link /exec?teste=1
   if (e && e.parameter && e.parameter.teste) {
-    return ContentService.createTextOutput('Tesouro OK - versão ' + VERSAO + ' - planilha: ' + ss_().getName());
+    return ContentService.createTextOutput('Berry OK - versão ' + VERSAO + ' - planilha: ' + ss_().getName());
   }
   return HtmlService.createHtmlOutputFromFile('Index')
-    .setTitle('Tesouro')
+    .setTitle('Berry')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 
 function onOpen() {
-  SpreadsheetApp.getUi().createMenu('Tesouro')
+  SpreadsheetApp.getUi().createMenu('Berry')
     .addItem('Gerar status do mês atual', 'gerarStatusMesAtual')
     .addItem('Gerar status do próximo mês', 'gerarStatusProximoMes')
     .addSeparator()

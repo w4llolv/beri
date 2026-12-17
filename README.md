@@ -1,7 +1,7 @@
-# Tesouro
+# Berry
 
 App pessoal de finanças. Casca (PWA) publicada no GitHub Pages:
-https://w4llolv.github.io/tesouro/
+https://w4llolv.github.io/berry/
 
 O app em si roda no **Google Apps Script**, dentro da planilha "Finanças - núcleo (2027)".
 A pasta `apps-script/` guarda uma cópia do código como backup (não roda daqui).

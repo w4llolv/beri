@@ -1,7 +1,7 @@
 {
-  "name": "Tesouro",
-  "short_name": "Tesouro",
-  "description": "Tesouro - app pessoal de finanças",
+  "name": "Berry",
+  "short_name": "Berry",
+  "description": "Berry - app pessoal de finanças",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
