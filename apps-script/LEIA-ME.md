@@ -1,4 +1,6 @@
-# Berry Finanças 2.5.0 - o que fazer
+# Berry Finanças 2.5.1 - o que fazer
+
+Este zip substitui o da 2.5.0 (traz tudo dele). Se você já instalou a 2.5.0, cole estes arquivos por cima e rode o menu de novo.
 
 1. No Apps Script, substitua o conteúdo destes arquivos pelo do zip:
    - Script: `Código` (Code.gs) e `Importacao`
@@ -10,3 +12,6 @@
 ## Novo: gastos que voltam (fisioterapia, terapia)
 - Ao lançar o gasto, marque **Vou receber de volta**. Ele não entra nos seus gastos e fica em "Te devem" como "Reembolso saúde".
 - Quando o reembolso cair, lance em **Reembolso**, com o dono **Reembolso saúde**.
+
+## Novo: salário do fim do mês
+- O salário que cai a partir do dia 25 conta na "Sobra" do mês seguinte, que é o mês que ele paga. No extrato, ele continua aparecendo na data real.

@@ -4,7 +4,7 @@
  * (Extensões > Apps Script). Veja LEIA-ME.md para instalar.
  */
 
-const VERSAO = '2.5.0';
+const VERSAO = '2.5.1';
 // Planilha "Finanças - núcleo (2027)". Usada se o script não estiver dentro da planilha.
 const PLANILHA_ID = '1nklwec4y6T5zAqLTDXaH2NaBAvOel9sDr7cS9Qva_hU';
 
@@ -27,6 +27,9 @@ const DONOS_REPASSE = ['Mãe'];
 // (lance a volta como "Reembolso de terceiro" com este mesmo dono).
 const DONO_REEMBOLSO = 'Reembolso saúde';
 const ETIQUETA_REEMBOLSO = 'Reembolso plano de saúde';
+// O salário cai no último dia útil e paga o mês seguinte: salário recebido a partir
+// deste dia conta no resumo do mês seguinte (o extrato continua mostrando a data real).
+const DIA_SALARIO_MES_SEGUINTE = 25;
 // Contas fixas: colunas I, J, K (criadas pela 2.4.0)
 const FIXAS_COLS = 11;
 const FIXAS_CAB_NOVOS = ['Tipo', 'Periodicidade', 'Mês de renovação (anual)'];
@@ -301,7 +304,7 @@ function lancarAutomaticasNoCartao_(ano, mes) {
   v.forEach((r, i) => {
     if (!(r[0] instanceof Date) || r[0].getFullYear() !== ano || r[0].getMonth() !== mes) return;
     const f = fixas[r[1]];
-    if (!f || f.modo !== 'Cartão' || r[4] !== 'Pendente' || r[6] || !(Number(r[2]) > 0)) return;
+    if (!f || f.modo !== 'Cartão' || !entraNoMes_(f, mes) || r[4] !== 'Pendente' || r[6] || !(Number(r[2]) > 0)) return;
     const data = r[3] instanceof Date ? r[3] : new Date(ano, mes, 1, 12);
     const res = addLancamento({
       data: fmt_(data), descricao: f.nome, tipo: 'Despesa', valor: Number(r[2]),
@@ -467,7 +470,11 @@ function getResumo(ano, mes) {
       const k = fmt_(pag, 'MM/yyyy');
       out.porMesFuturo[k] = (out.porMesFuturo[k] || 0) + (meu ? val : 0);
     }
-    if (pag.getFullYear() !== ano || pag.getMonth() !== mes - 1) return;
+    let ref = pag;
+    if (tipo === 'Receita' && cat === 'Salário' && pag.getDate() >= DIA_SALARIO_MES_SEGUINTE) {
+      ref = new Date(pag.getFullYear(), pag.getMonth() + 1, 1, 12);
+    }
+    if (ref.getFullYear() !== ano || ref.getMonth() !== mes - 1) return;
     if (tipo === 'Receita') out.receitas += val;
     if (tipo === 'Reembolso de terceiro') out.reembolsos += val;
     if (tipo === 'Despesa') {

@@ -1,5 +1,10 @@
 # Versões
 
+## Apps Script 2.5.1 (17/12/2026)
+- Corrige: assinatura desativada não vira mais lançamento "No cartão" (o ajuste apaga as que foram criadas).
+- Contas fixas conferidas com os extratos de dezembro (Claude no Itaú virtual, Kung Fu em parcelas, internet no Nubank).
+- Salário recebido a partir do dia 25 conta no resumo do mês seguinte.
+
 ## Apps Script 2.5.0 / casca 2.0.0 (17/12/2026)
 - Tema verde esmeralda no app, na tela de abertura (mar e barco) e no ícone (fruta verde com espirais).
 - Casca do GitHub: ícones com nome novo (berry-verde-*.png) e cache v4, para o celular pegar o ícone novo.
