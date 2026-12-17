@@ -89,7 +89,47 @@
   }
 
   /* ---------- Render ---------- */
-  function renderTudo() { renderInicio(); renderExtrato(); renderContas(); renderAnalise(); }
+  function renderTudo() { renderRevisar(); renderInicio(); renderExtrato(); renderContas(); renderAnalise(); }
+
+  /* ---------- Para revisar (lançamentos automáticos) ---------- */
+  function renderRevisar() {
+    const l = st.dados.paraRevisar || [];
+    $('blocoRevisar').hidden = !l.length;
+    $('nRevisar').textContent = l.length;
+    $('listaRevisar').innerHTML = l.map(x => {
+      const [nomeIc, cor] = x.duplicado ? ['circle-alert', 't-red'] : iconeLanc(x);
+      const sub = [x.data, x.conta, x.origem].filter(Boolean).join(' · ');
+      return `<button type="button" class="item" style="width:100%;text-align:left" data-revisar="${esc(x.id)}"><div class="ic ${cor}">${ic(nomeIc)}</div>
+        <div class="corpo"><div class="t1">${esc(x.desc || 'Sem descrição')}</div><div class="t2">${esc(sub)}</div></div>
+        <div class="dir"><div class="val num">${brl(x.valor)}</div>${x.duplicado ? '<span class="badge atras">duplicado?</span>' : `<div class="t2">${esc(x.categoria || 'sem categoria')}</div>`}</div></button>`;
+    }).join('');
+  }
+  function abrirRevisar(id) {
+    const x = (st.dados.paraRevisar || []).find(y => String(y.id) === String(id));
+    if (!x || !st.cfg) return;
+    st.revisarId = x.id;
+    const c = st.cfg;
+    opts('rCat', c.categorias, true); opts('rConta', c.contas.map(y => y.nome)); opts('rForma', c.formas); opts('rDono', c.donos);
+    $('rValor').value = String(x.valor).replace('.', ',');
+    $('rDesc').value = x.desc || '';
+    $('rCat').value = x.categoria || ''; $('rConta').value = x.conta || ''; $('rForma').value = x.forma || ''; $('rDono').value = x.dono || EU;
+    $('rInfo').innerHTML = `${ic('sparkles', 'sm')} ${esc(x.origem || 'Automático')} · ${esc(x.data)}${x.duplicado ? ' · <b class="neg">pode ser duplicado de outro lançamento</b>' : ''}`;
+    abrir('sheetRevisar');
+  }
+  function salvarRevisar(ev) {
+    ev.preventDefault();
+    const v = lerValor($('rValor').value);
+    const campos = { descricao: $('rDesc').value.trim(), categoria: $('rCat').value, conta: $('rConta').value, forma: $('rForma').value, dono: $('rDono').value };
+    if (v > 0) campos.valor = v;
+    ocupado(true, 'Confirmando…');
+    chamar('confirmarRevisao', [st.revisarId, campos]).then(() => { ocupado(false); fechar(); toast('Lançamento confirmado.'); carregar(false); })
+      .catch(e => { ocupado(false); toast(msgErro(e), true); });
+  }
+  function descartarRevisar() {
+    ocupado(true, 'Descartando…');
+    chamar('descartarAutomatico', [st.revisarId]).then(() => { ocupado(false); fechar(); toast('Lançamento descartado.'); carregar(false); })
+      .catch(e => { ocupado(false); toast(msgErro(e), true); });
+  }
 
   function totalReceber(r) { return Object.values(r.aReceber || {}).reduce((s, v) => s + (v > 0.004 ? v : 0), 0); }
 
@@ -316,14 +356,28 @@
 
   /* ---------- Eventos ---------- */
   document.addEventListener('click', ev => {
-    const el = ev.target.closest('[data-ir],[data-acao],[data-fechar],[data-filtro],[data-pagar]');
+    const el = ev.target.closest('[data-ir],[data-acao],[data-fechar],[data-filtro],[data-pagar],[data-revisar]');
     if (!el) return;
+    if (el.dataset.revisar) return abrirRevisar(el.dataset.revisar);
     if (el.dataset.pagar) return abrirPagar(el.dataset.pagar);
     if (el.hasAttribute('data-fechar')) return fechar();
     if (el.dataset.filtro && !el.dataset.ir) { st.filtro = el.dataset.filtro; return renderExtrato(); }
     if (el.dataset.ir) { if (el.dataset.filtro) { st.filtro = el.dataset.filtro; renderExtrato(); } return ir(el.dataset.ir); }
     const a = el.dataset.acao;
     if (a === 'novo') { if (!st.cfg) return; $('fData').value = $('fData').value || hojeISO(); atualizarDicas(); abrir('sheetNovo'); setTimeout(() => $('fValor').focus(), 350); }
+    if (a === 'descartar') return descartarRevisar();
+    if (a === 'confirmar-todos') {
+      ocupado(true, 'Confirmando…');
+      chamar('confirmarTodosRevisao', []).then(r => { ocupado(false); toast(r.confirmados + ' confirmado(s). Os possíveis duplicados ficaram para você ver.'); carregar(false); })
+        .catch(e => { ocupado(false); toast(msgErro(e), true); });
+      return;
+    }
+    if (a === 'rodar-auto') {
+      progresso(true);
+      chamar('automacaoRodarAgora', []).then(r => { toast(typeof r === 'string' ? r : 'Automação rodou.'); carregar(false); })
+        .catch(e => { progresso(false); toast(msgErro(e), true); });
+      return;
+    }
     if (a === 'mes-ant') mudarMes(-1);
     if (a === 'mes-prox') mudarMes(1);
     if (a === 'recarregar') { if ($('splash').hidden) carregar(false); else location.reload(); }
@@ -334,6 +388,7 @@
   ['fForma', 'fParc', 'fValor', 'fTotal', 'fData'].forEach(id => $(id).addEventListener('input', atualizarDicas));
   $('formNovo').addEventListener('submit', salvarNovo);
   $('formPagar').addEventListener('submit', salvarPagar);
+  $('formRevisar').addEventListener('submit', salvarRevisar);
   window.addEventListener('scroll', () => $('appbar').classList.toggle('rolou', window.scrollY > 4), { passive: true });
   window.addEventListener('error', e => toast('Erro: ' + e.message, true));
 

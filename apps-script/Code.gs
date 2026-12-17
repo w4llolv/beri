@@ -4,7 +4,7 @@
  * (Extensões > Apps Script). Veja LEIA-ME.md para instalar.
  */
 
-const VERSAO = '2.1.0';
+const VERSAO = '2.3.0';
 // Planilha "Finanças - núcleo (2027)". Usada se o script não estiver dentro da planilha.
 const PLANILHA_ID = '1nklwec4y6T5zAqLTDXaH2NaBAvOel9sDr7cS9Qva_hU';
 
@@ -48,6 +48,9 @@ function onOpen() {
     .addSeparator()
     .addItem('Importar dados da planilha antiga', 'importarDadosAntigos')
     .addItem('Registrar compras da amiga do PicPay', 'registrarComprasAmiga')
+    .addSeparator()
+    .addItem('Ligar automação (e-mails + Pit Stop)', 'instalarAutomacao')
+    .addItem('Rodar automação agora', 'automacaoRodarAgora')
     .addItem('Ligar geração automática (dia 1 de cada mês)', 'instalarGatilhos')
     .addToUi();
 }
@@ -322,6 +325,7 @@ function getTudo(ano, mes, comConfig) {
     status: getStatusMes(ano, mes),
     lancamentos: getLancamentosMes(ano, mes),
     patrimonio: typeof getPatrimonio === 'function' ? getPatrimonio(ano, mes) : null,
+    paraRevisar: typeof getParaRevisar === 'function' ? getParaRevisar() : [],
   };
   if (comConfig) out.config = getConfig();
   return out;

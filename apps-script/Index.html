@@ -103,6 +103,13 @@
         <button type="button" class="kpi" data-ir="analise"><div class="ic t-amber"><svg class="i sm"><use href="#i-calendar-clock"/></svg></div><div class="v num" id="kFuturo">–</div><div class="l">Comprometido</div></button>
       </div>
 
+      <div id="blocoRevisar" hidden>
+        <div class="sec-tit"><h2>Para revisar <span class="badge pend" id="nRevisar">0</span></h2>
+          <span><button type="button" class="link-btn" data-acao="rodar-auto"><svg class="i sm"><use href="#i-refresh-cw"/></svg>Buscar</button>
+          <button type="button" class="link-btn" data-acao="confirmar-todos"><svg class="i sm"><use href="#i-check"/></svg>Confirmar todos</button></span></div>
+        <div class="card lista" id="listaRevisar"></div>
+      </div>
+
       <div class="sec-tit"><h2>Contas do mês</h2><button type="button" class="link-btn" data-ir="contas">Ver todas<svg class="i sm"><use href="#i-chevron-right"/></svg></button></div>
       <div class="card lista" id="inicioContas"><div class="esq" style="height:64px"></div></div>
 
@@ -196,6 +203,29 @@
       <div class="campo"><label for="pData">Data do pagamento</label><input id="pData" type="date"></div>
       <div class="dica">O gasto entra no extrato automaticamente.</div>
       <div class="rodape-sheet"><button type="submit" class="btn pri larga"><svg class="i"><use href="#i-circle-check-big"/></svg>Paguei</button></div>
+    </form>
+  </section>
+
+  <!-- ============ FOLHA: revisar lançamento automático ============ -->
+  <section class="sheet" id="sheetRevisar" role="dialog" aria-modal="true" aria-labelledby="tRevisar">
+    <div class="alca"></div>
+    <header><h3 id="tRevisar">Revisar lançamento</h3><button type="button" class="fechar" data-fechar aria-label="Fechar"><svg class="i"><use href="#i-x"/></svg></button></header>
+    <form id="formRevisar" autocomplete="off">
+      <div class="dica" id="rInfo"></div>
+      <div class="valor-grande"><span>R$</span><input id="rValor" inputmode="decimal" aria-label="Valor"></div>
+      <div class="campo"><label for="rDesc">Descrição</label><input id="rDesc"></div>
+      <div class="linha2">
+        <div class="campo"><label for="rCat">Categoria</label><select id="rCat"></select></div>
+        <div class="campo"><label for="rConta">Conta ou cartão</label><select id="rConta"></select></div>
+      </div>
+      <div class="linha2">
+        <div class="campo"><label for="rForma">Forma</label><select id="rForma"></select></div>
+        <div class="campo"><label for="rDono">De quem é</label><select id="rDono"></select></div>
+      </div>
+      <div class="rodape-sheet linha2">
+        <button type="button" class="btn sec" data-acao="descartar"><svg class="i"><use href="#i-x"/></svg>Descartar</button>
+        <button type="submit" class="btn pri"><svg class="i"><use href="#i-check"/></svg>Confirmar</button>
+      </div>
     </form>
   </section>
 

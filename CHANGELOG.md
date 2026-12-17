@@ -1,5 +1,10 @@
 # Versões
 
+## Apps Script 2.3.0 (17/12/2026)
+- Menu Berry: "Ligar automação (e-mails + Pit Stop)" e "Rodar automação agora".
+- Início: quadro "Para revisar" com os lançamentos automáticos; tocar abre a revisão (corrigir, confirmar ou descartar), "Confirmar todos" e "Buscar". Possíveis duplicados aparecem em vermelho.
+- Arquivos alterados: Code.gs, Index.html, Scripts.html.
+
 ## Apps Script 2.2.0 (17/12/2026)
 - Automação (arquivo novo `Automacao.gs`): lê e-mails do Shell Box, extratos/faturas CSV do Nubank e notificações do celular enviadas por e-mail com "[Berry]" no assunto, e cria lançamentos marcados "[REVISAR]", sem duplicar.
 - Envia ao Pit Stop o que for Combustível, Manutenção carro ou pedágio.
