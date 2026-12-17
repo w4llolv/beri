@@ -43,6 +43,7 @@ const AUTO_CHAVES = {
 
 // Palavra na descrição -> categoria. Você pode acrescentar regras na aba Automação (colunas E e F).
 const AUTO_REGRAS_PADRAO = [
+  ['jmrc', 'Alimentação fora'], ['july', 'Alimentação fora'], ['verona', 'Combustível'],
   ['mercadocar', 'Manutenção carro'], ['mercado car', 'Manutenção carro'], ['funilaria', 'Manutenção carro'],
   ['autocenter', 'Manutenção carro'], ['lava rapido', 'Manutenção carro'],
   ['shellbox', 'Combustível'], ['eventim', 'Lazer e rolês'], ['sympla', 'Lazer e rolês'], ['decolar', 'Lazer e rolês'],
@@ -67,6 +68,8 @@ const AUTO_REGRAS_PADRAO = [
   ['magalu', 'Compras'], ['magazine luiza', 'Compras'], ['aliexpress', 'Compras'], ['shein', 'Compras'],
   ['decathlon', 'Esportes'], ['centauro', 'Esportes'], ['ticketsports', 'Esportes'], ['smart fit', 'Esportes'],
   ['cinema', 'Lazer e rolês'], ['ingresso', 'Lazer e rolês'], ['bar ', 'Lazer e rolês'],
+  ['multiplex', 'Lazer e rolês'], ['cinemark', 'Lazer e rolês'], ['kinoplex', 'Lazer e rolês'],
+  ['aliansce', 'Transporte'], ['conibase', 'Compras'], ['deposito', 'Compras'], ['leroy', 'Compras'],
 ];
 
 /* ================= Instalação e gatilho ================= */

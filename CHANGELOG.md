@@ -1,5 +1,8 @@
 # Versões
 
+## Automacao.gs (entra na próxima versão)
+- Novas regras de categoria aprendidas nos extratos de dezembro: almoço do trabalho (JMRC/July), posto Verona, cinema, estacionamento Aliansce, depósito de material. Só `Automacao.gs` mudou.
+
 ## Apps Script 2.6.0 (17/12/2026)
 - Contas fixas: Tipo "Reserva" (valor separado por mês para gasto variável) e coluna L "Palavras da reserva". Início mostra "Reservas do mês" com quanto já foi gasto.
 - Menu de ajustes único (2.6.0) que inclui os da 2.4 e 2.5.
