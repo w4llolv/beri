@@ -44,7 +44,7 @@ const AUTO_CHAVES = {
 // Palavra na descrição -> categoria. Você pode acrescentar regras na aba Automação (colunas E e F).
 const AUTO_REGRAS_PADRAO = [
   ['barbearia', 'Cuidado pessoal'], ['barbershop', 'Cuidado pessoal'], ['salao', 'Cuidado pessoal'],
-  ['jmrc', 'Alimentação fora'], ['july', 'Alimentação fora'], ['verona', 'Combustível'],
+  ['jmrc', 'Almoço trabalho'], ['july', 'Almoço trabalho'], ['verona', 'Combustível'],
   ['mercadocar', 'Manutenção carro'], ['mercado car', 'Manutenção carro'], ['funilaria', 'Manutenção carro'],
   ['autocenter', 'Manutenção carro'], ['lava rapido', 'Manutenção carro'],
   ['shellbox', 'Combustível'], ['eventim', 'Lazer e rolês'], ['sympla', 'Lazer e rolês'], ['decolar', 'Lazer e rolês'],
@@ -364,39 +364,48 @@ function lerNubankCsv_(cfg, ctx, novos) {
 }
 
 /**
- * O boleto do condomínio vem com o gás junto. O Wallace separa: gás = valor do boleto (Contas fixas
- * "Conta de gás"), condomínio = total do boleto menos o gás. Lança as duas linhas para revisar.
+ * Boleto com outra conta dentro (ex.: o gás vem no boleto do condomínio). A coluna M de Contas fixas
+ * ("Vem no boleto de") diz quem vem junto. O Wallace separa: a parte (gás) pelo valor da conta fixa,
+ * a conta principal (condomínio) = total do boleto menos as partes. Lança uma linha para cada, para revisar.
  */
 function lancarNubankConta_(cfg, ctx, novos, d) {
-  const ehCondominio = d.tipo === 'Despesa' && d.conta === 'Nubank conta' && /condominio/.test(normalizar_(d.obs));
-  const gas = ehCondominio ? valorGas_(ctx) : 0;
-  if (!(gas > 0 && gas < d.valor)) { novoAuto_(cfg, ctx, novos, d); return; }
+  const div = d.tipo === 'Despesa' && /conta$/.test(String(d.conta)) ? boletoComPartes_(ctx, d) : null;
+  if (!div) { novoAuto_(cfg, ctx, novos, d); return; }
   const total = Math.round(d.valor * 100) / 100;
-  const condo = Math.round((total - gas) * 100) / 100;
+  const somaPartes = div.partes.reduce((a, x) => a + x.valor, 0);
+  const principal = Math.round((total - somaPartes) * 100) / 100;
   const br = v => v.toFixed(2).replace('.', ',');
-  const nota = 'Boleto ' + br(total) + ' = condomínio ' + br(condo) + ' + gás ' + br(gas) +
-    ' (gás pelo valor de Contas fixas: confira no boleto e ajuste as duas linhas). ' + d.obs;
+  const nota = 'Boleto ' + br(total) + ' = ' + div.host.nome.toLowerCase() + ' ' + br(principal) +
+    div.partes.map(x => ' + ' + x.nome.toLowerCase() + ' ' + br(x.valor)).join('') +
+    ' (partes pelo valor de Contas fixas: confira no boleto e ajuste as linhas). ' + d.obs;
   const a = novoAuto_(cfg, ctx, novos, Object.assign({}, d, {
-    valor: condo, descricao: 'Condomínio', categoria: 'Moradia', obs: nota }));
-  novoAuto_(cfg, ctx, novos, Object.assign({}, d, {
-    chave: d.chave + '-GAS', valor: gas, descricao: 'Conta de gás', categoria: 'Contas de casa', obs: nota, extra: null }));
-  // O condomínio muda todo mês: marca a conta fixa pendente pelo nome, não pelo valor.
-  const fx = a && (ctx.fixasPendentes || []).find(f => !f.usada && !f.entrada &&
-    /^condominio$/.test(normalizar_(f.nome)) && Math.abs(f.venc - d.data) <= 20 * 24 * 3600 * 1000);
+    valor: principal, descricao: div.host.nome, categoria: div.host.categoria, dono: div.host.dono, obs: nota }));
+  div.partes.forEach((x, k) => novoAuto_(cfg, ctx, novos, Object.assign({}, d, {
+    chave: d.chave + '-' + (normalizar_(x.nome).indexOf('gas') >= 0 ? 'GAS' : 'P' + (k + 1)),
+    valor: x.valor, descricao: x.nome, categoria: x.categoria, dono: x.dono, obs: nota, extra: null })));
+  // A conta principal muda todo mês: marca a conta fixa pendente pelo nome, não pelo valor.
+  const fx = a && (ctx.fixasPendentes || []).find(f => !f.usada && !f.entrada && f.nome === div.host.nome &&
+    Math.abs(f.venc - d.data) <= 20 * 24 * 3600 * 1000);
   if (fx) {
     fx.usada = true;
-    ctx.fixasMarcar.push({ linha: fx.linha, id: a.linha[0], data: d.data, valor: condo, entrada: false });
+    ctx.fixasMarcar.push({ linha: fx.linha, id: a.linha[0], data: d.data, valor: principal, entrada: false });
   }
 }
 
-/** Valor do gás: o da conta fixa "Conta de gás" pendente; se não houver, o valor previsto em Contas fixas. */
-function valorGas_(ctx) {
-  const ehGas = nome => /^conta de gas$/.test(normalizar_(nome));
-  const p = (ctx.fixasPendentes || []).find(f => !f.usada && ehGas(f.nome));
-  if (p) return p.centavos / 100;
-  if (typeof lerFixas_ !== 'function') return 0;
-  const f = lerFixas_().find(x => x.ativa && ehGas(x.nome));
-  return f && f.valor ? f.valor : 0;
+/** Se a descrição do pagamento tem o nome de uma conta fixa que leva outras no boleto, devolve {host, partes}. */
+function boletoComPartes_(ctx, d) {
+  if (typeof lerFixas_ !== 'function') return null;
+  if (!ctx.fixas) ctx.fixas = lerFixas_();
+  const desc = ' ' + normalizar_(d.obs) + ' ';
+  const host = ctx.fixas.find(h => h.ativa && h.tipo !== 'Reserva' && desc.indexOf(' ' + normalizar_(h.nome) + ' ') >= 0 &&
+    ctx.fixas.some(x => x.ativa && x.junto === h.nome));
+  if (!host) return null;
+  const partes = ctx.fixas.filter(x => x.ativa && x.junto === host.nome).map(x => {
+    const p = (ctx.fixasPendentes || []).find(f => !f.usada && f.nome === x.nome);
+    return { nome: x.nome, categoria: x.categoria, dono: x.dono, valor: p ? p.centavos / 100 : (x.valor || 0) };
+  }).filter(x => x.valor > 0);
+  const soma = partes.reduce((a, x) => a + x.valor, 0);
+  return partes.length && soma < d.valor ? { host: host, partes: partes } : null;
 }
 
 /**
