@@ -1,5 +1,8 @@
 # Versões
 
+## Apps Script 1.4.0 (17/12/2026)
+- Menu Berry > Registrar compras da amiga do PicPay: lança as compras parceladas antigas e os reembolsos já recebidos (fica no arquivo de importação, só no zip).
+
 ## Apps Script 1.3.0 (17/12/2026)
 - Importação única da planilha antiga (contas fixas, pré-pagos, saldos guardados) pelo menu Berry. O arquivo `Importacao.gs` tem dados pessoais e por isso fica só no zip, fora do GitHub.
 - Nova aba Patrimônio (saldo guardado por mês) e card "Dinheiro guardado" na tela Mês.

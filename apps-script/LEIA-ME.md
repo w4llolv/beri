@@ -1,4 +1,4 @@
-# Berry - versão 1.3.0
+# Berry - versão 1.4.0
 
 ## O que vai em cada lugar
 - **Apps Script** (dentro da planilha "Finanças - núcleo (2027)"): `Code.gs`, `Importacao.gs`, `Index.html`, `appsscript.json`. É o app de verdade.
@@ -13,9 +13,9 @@
 5. Salve (Ctrl+S).
 6. Primeira vez: **Implantar > Nova implantação > App da Web**, executar como **Eu**, acesso **Somente eu**, e autorize.
    Atualização: **Implantar > Gerenciar implantações > lápis > Versão: Nova versão > Implantar** (o link continua o mesmo).
-7. Teste: abra o link `/exec?teste=1`. Deve aparecer "Berry OK - versão 1.3.0".
+7. Teste: abra o link `/exec?teste=1`. Deve aparecer "Berry OK - versão 1.4.0".
 8. Na planilha, recarregue e use o menu **Berry > Ligar geração automática** uma vez.
-9. Só na versão 1.3.0: menu **Berry > Importar dados da planilha antiga** (uma vez; rodar de novo não duplica).
+9. Uma vez só: menu **Berry > Importar dados da planilha antiga** (já feito) e **Berry > Registrar compras da amiga do PicPay** (novo na 1.4.0). Rodar de novo não duplica.
 
 ## Se a tela abrir em branco
 - Mais de uma conta Google logada no navegador costuma causar isso em apps "Somente eu". Teste numa aba anônima, logado só na sua conta.
