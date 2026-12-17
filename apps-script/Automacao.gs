@@ -46,7 +46,8 @@ const AUTO_REGRAS_PADRAO = [
   ['mercadocar', 'Manutenção carro'], ['mercado car', 'Manutenção carro'], ['funilaria', 'Manutenção carro'],
   ['autocenter', 'Manutenção carro'], ['lava rapido', 'Manutenção carro'],
   ['shellbox', 'Combustível'], ['eventim', 'Lazer e rolês'], ['sympla', 'Lazer e rolês'], ['decolar', 'Lazer e rolês'],
-  ['hirota', 'Mercado'], ['amazonprime', 'Compras'],
+  ['hirota', 'Mercado'], ['amazonprime', 'Compras'], ['ultragaz', 'Contas de casa'], ['liquigas', 'Contas de casa'],
+  ['autopass', 'Transporte'], ['bilhete unico', 'Transporte'], ['magalupay', 'Compras'],
   ['shell', 'Combustível'], ['posto', 'Combustível'], ['ipiranga', 'Combustível'], ['petrobras', 'Combustível'],
   ['auto posto', 'Combustível'], ['combustiveis', 'Combustível'],
   ['pedagio', 'Transporte'], ['sem parar', 'Transporte'], ['conectcar', 'Transporte'], ['veloe', 'Transporte'],
@@ -109,6 +110,7 @@ function automacaoRodarAgora() {
     });
     if (novos.length) {
       gravarLinhas_(novos.map(n => n.linha));
+      marcarFixasPagas_(ctx.fixasMarcar);
       res.criados = novos.length;
       res.duplicadosSuspeitos = novos.filter(n => n.suspeito).length;
     }
@@ -222,6 +224,8 @@ function contextoLancamentos_(cfg) {
       if (r[5] && String(r[14]).indexOf('[REVISAR') !== 0) ctx.aprendidas[chaveDesc_(r[2])] = r[5];
     });
   }
+  ctx.fixasPendentes = fixasPendentes_();
+  ctx.fixasMarcar = [];
   JSON.parse(PropertiesService.getScriptProperties().getProperty('AUTO_DESCARTADOS') || '[]')
     .forEach(id => ctx.ids.add(id));
   return ctx;
@@ -243,7 +247,19 @@ function novoAuto_(cfg, ctx, novos, d) {
   const parecido = (ctx.porContaValor[k] || []).find(x => x.data instanceof Date &&
     Math.abs(x.data - d.data) <= (x.origem === 'Script contas fixas' ? Math.max(tol, 6 * 24 * 3600 * 1000) : tol));
   (ctx.porContaValor[k] = ctx.porContaValor[k] || []).push({ id: id, data: d.data });
-  const marca = parecido ? '[REVISAR: possível duplicado de ' + parecido.id + ']' : AUTO.MARCA;
+  let marca = parecido ? '[REVISAR: possível duplicado de ' + parecido.id + ']' : AUTO.MARCA;
+  // Conta fixa pendente do mês com o mesmo valor (paga por boleto/Pix): marca como paga e usa os dados dela
+  if (!parecido && (d.tipo === 'Despesa' || d.tipo === 'Receita') && /conta$/.test(String(d.conta))) {
+    const fx = (ctx.fixasPendentes || []).find(f => !f.usada && f.centavos === centavos_(valor) &&
+      f.entrada === (d.tipo === 'Receita') && Math.abs(f.venc - d.data) <= 20 * 24 * 3600 * 1000);
+    if (fx) {
+      fx.usada = true;
+      ctx.fixasMarcar.push({ linha: fx.linha, id: id, data: d.data, valor: valor, entrada: fx.entrada });
+      d.descricao = fx.nome; d.categoria = fx.categoria || d.categoria; d.dono = fx.dono || d.dono;
+      if (fx.entrada && fx.dono && fx.dono !== DONO_PADRAO) d.tipo = 'Reembolso de terceiro';
+      marca = '[REVISAR: conta fixa "' + fx.nome + '" marcada como paga]';
+    }
+  }
   const categoria = d.categoria || categorizar_(cfg, ctx, d.descricao, d.tipo);
   const linha = [
     id, d.data, d.descricao, d.tipo || 'Despesa', valor, categoria, d.conta, d.forma || '',
@@ -264,6 +280,35 @@ function categorizar_(cfg, ctx, desc, tipo) {
   // Palavras curtas (bar, tim, 99...) só valem como palavra inteira: "bar" não pega "barbearia".
   const r = cfg.regras.find(x => x[0] && t.indexOf(x[0].length <= 5 ? ' ' + x[0] + ' ' : x[0]) >= 0);
   return r ? r[1] : 'Outros';
+}
+
+/** Contas fixas "Pendente" (Status mensal) do mês passado, atual e próximo, com valor. */
+function fixasPendentes_() {
+  const st = ss_().getSheetByName(ABA.STATUS);
+  if (!st || typeof lerFixas_ !== 'function') return [];
+  const ult = ultimaLinha_(st, 1);
+  if (ult < 2) return [];
+  const cad = {};
+  lerFixas_().forEach(f => { cad[f.nome] = f; });
+  const hoje = new Date(), ini = new Date(hoje.getFullYear(), hoje.getMonth() - 1, 1), fim = new Date(hoje.getFullYear(), hoje.getMonth() + 2, 1);
+  return st.getRange(2, 1, ult - 1, 7).getValues().map((r, i) => ({ r: r, linha: i + 2 }))
+    .filter(o => o.r[0] instanceof Date && o.r[0] >= ini && o.r[0] < fim && o.r[4] === 'Pendente' && Number(o.r[2]) > 0)
+    .map(o => {
+      const f = cad[o.r[1]] || {};
+      if (f.modo === 'Cartão') return null;
+      return {
+        linha: o.linha, nome: o.r[1], centavos: centavos_(o.r[2]),
+        venc: o.r[3] instanceof Date ? o.r[3] : o.r[0], categoria: f.categoria, dono: f.dono,
+        entrada: f.modo === 'Entrada',
+      };
+    }).filter(Boolean);
+}
+
+function marcarFixasPagas_(lista) {
+  if (!lista || !lista.length) return;
+  const st = aba_(ABA.STATUS);
+  lista.forEach(x => st.getRange(x.linha, 3, 1, 5).setValues([[x.valor, st.getRange(x.linha, 4).getValue(),
+    x.entrada ? 'Recebido' : 'Pago', x.data, x.id]]));
 }
 
 /* ================= 1. Shell Box ================= */
@@ -600,6 +645,13 @@ function descartarAutomatico(id) {
   try {
     const { sh, linha } = acharLinha_(id);
     sh.deleteRow(linha);
+    // Se tinha marcado uma conta fixa como paga, volta para Pendente
+    const st = ss_().getSheetByName(ABA.STATUS);
+    if (st && st.getLastRow() > 1) {
+      st.getRange(2, 7, st.getLastRow() - 1, 1).getValues().forEach((r, i) => {
+        if (String(r[0]) === String(id)) st.getRange(i + 2, 5, 1, 3).setValues([['Pendente', '', '']]);
+      });
+    }
     const props = PropertiesService.getScriptProperties();
     const lista = JSON.parse(props.getProperty('AUTO_DESCARTADOS') || '[]');
     lista.push(String(id));

@@ -1,5 +1,8 @@
 # Versões
 
+## Apps Script 2.4.2 (17/12/2026)
+- Automação: pagamento no extrato com o valor exato de uma conta fixa pendente marca a conta como paga (com revisão). Novas regras de categoria. Só `Automacao.gs` mudou.
+
 ## Apps Script 2.4.1 (17/12/2026)
 - Automação: cobrança da fatura igual a uma conta fixa no cartão (até 6 dias do vencimento) vira "possível duplicado". Só `Automacao.gs` mudou.
 
