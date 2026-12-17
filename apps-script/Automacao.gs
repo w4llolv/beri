@@ -217,7 +217,7 @@ function contextoLancamentos_(cfg) {
       if (!r[0]) return;
       ctx.ids.add(String(r[0]));
       const k = r[6] + '|' + centavos_(r[4]);
-      (ctx.porContaValor[k] = ctx.porContaValor[k] || []).push({ id: String(r[0]), data: r[1] });
+      (ctx.porContaValor[k] = ctx.porContaValor[k] || []).push({ id: String(r[0]), data: r[1], origem: r[12] });
       // Aprende: categoria de lançamentos já revisados ou manuais
       if (r[5] && String(r[14]).indexOf('[REVISAR') !== 0) ctx.aprendidas[chaveDesc_(r[2])] = r[5];
     });
@@ -239,8 +239,9 @@ function novoAuto_(cfg, ctx, novos, d) {
   if (!valor) return null;
   const k = d.conta + '|' + centavos_(valor);
   const tol = (d.parcela > 1 ? 40 * 24 : 36) * 3600 * 1000; // parcelas: a data é estimada
-  const parecido = (ctx.porContaValor[k] || []).find(x =>
-    x.data instanceof Date && Math.abs(x.data - d.data) <= tol);
+  // Conta fixa no cartão (lançada pelo Berry no dia do vencimento): a cobrança real varia uns dias.
+  const parecido = (ctx.porContaValor[k] || []).find(x => x.data instanceof Date &&
+    Math.abs(x.data - d.data) <= (x.origem === 'Script contas fixas' ? Math.max(tol, 6 * 24 * 3600 * 1000) : tol));
   (ctx.porContaValor[k] = ctx.porContaValor[k] || []).push({ id: id, data: d.data });
   const marca = parecido ? '[REVISAR: possível duplicado de ' + parecido.id + ']' : AUTO.MARCA;
   const categoria = d.categoria || categorizar_(cfg, ctx, d.descricao, d.tipo);

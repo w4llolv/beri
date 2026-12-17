@@ -1,5 +1,8 @@
 # Versões
 
+## Apps Script 2.4.1 (17/12/2026)
+- Automação: cobrança da fatura igual a uma conta fixa no cartão (até 6 dias do vencimento) vira "possível duplicado". Só `Automacao.gs` mudou.
+
 ## Apps Script 2.4.0 (17/12/2026)
 - Contas fixas: novas colunas Tipo (Conta / Assinatura / Entrada), Periodicidade (Mensal / Anual) e Mês de renovação.
 - Contas pagas com cartão de crédito viram compra automática na fatura (status "No cartão"); boleto/Pix continuam com o botão Paguei.
