@@ -1,5 +1,12 @@
 # Versões
 
+## Apps Script 2.5.0 / casca 2.0.0 (17/12/2026)
+- Tema verde esmeralda no app, na tela de abertura (mar e barco) e no ícone (fruta verde com espirais).
+- Casca do GitHub: ícones com nome novo (berry-verde-*.png) e cache v4, para o celular pegar o ícone novo.
+- Gastos que voltam: opção "Vou receber de volta" no lançamento (dono "Reembolso saúde"); fora dos seus gastos, em "Te devem" até o reembolso.
+- Menu: "Ajustes da versão 2.5.0" (inclui os da 2.4.0).
+- Arquivos alterados: Code.gs, Importacao.gs (só no zip), Index.html, Styles.html, Icones.html, Scripts.html.
+
 ## Apps Script 2.4.2 (17/12/2026)
 - Automação: pagamento no extrato com o valor exato de uma conta fixa pendente marca a conta como paga (com revisão). Novas regras de categoria. Só `Automacao.gs` mudou.
 

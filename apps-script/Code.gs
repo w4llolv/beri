@@ -4,7 +4,7 @@
  * (Extensões > Apps Script). Veja LEIA-ME.md para instalar.
  */
 
-const VERSAO = '2.4.0';
+const VERSAO = '2.5.0';
 // Planilha "Finanças - núcleo (2027)". Usada se o script não estiver dentro da planilha.
 const PLANILHA_ID = '1nklwec4y6T5zAqLTDXaH2NaBAvOel9sDr7cS9Qva_hU';
 
@@ -22,6 +22,11 @@ const DONO_PADRAO = 'Wallace';
 // Donos que mandam um valor fixo e você paga as contas deles: a sobra fica com você
 // (conta como entrada sua) e a falta sai do seu bolso. Não entram em "Te devem".
 const DONOS_REPASSE = ['Mãe'];
+// Gastos que você paga mas recupera depois (fisioterapia, terapia): o "dono" é o reembolso.
+// Saem dos seus gastos e aparecem em "Te devem" até o reembolso chegar
+// (lance a volta como "Reembolso de terceiro" com este mesmo dono).
+const DONO_REEMBOLSO = 'Reembolso saúde';
+const ETIQUETA_REEMBOLSO = 'Reembolso plano de saúde';
 // Contas fixas: colunas I, J, K (criadas pela 2.4.0)
 const FIXAS_COLS = 11;
 const FIXAS_CAB_NOVOS = ['Tipo', 'Periodicidade', 'Mês de renovação (anual)'];
@@ -39,7 +44,7 @@ function doGet(e) {
   return t.evaluate()
     .setTitle('Berry Finanças')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover')
-    .setFaviconUrl('https://w4llolv.github.io/berry/icons/icon-192.png')
+    .setFaviconUrl('https://w4llolv.github.io/berry/icons/berry-verde-192.png')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 
@@ -56,7 +61,7 @@ function onOpen() {
     .addSeparator()
     .addItem('Importar dados da planilha antiga', 'importarDadosAntigos')
     .addItem('Registrar compras da amiga do PicPay', 'registrarComprasAmiga')
-    .addItem('Ajustes da versão 2.4.0 (rodar uma vez)', 'ajustesV240')
+    .addItem('Ajustes da versão 2.5.0 (rodar uma vez)', 'ajustesV250')
     .addSeparator()
     .addItem('Ligar automação (e-mails + Pit Stop)', 'instalarAutomacao')
     .addItem('Rodar automação agora', 'automacaoRodarAgora')
@@ -125,6 +130,7 @@ function getConfig() {
     etiquetas: lista_('Etiqueta fiscal'),
     hoje: fmt_(new Date()),
     versao: VERSAO,
+    donoReembolso: DONO_REEMBOLSO, etiquetaReembolso: ETIQUETA_REEMBOLSO,
   };
 }
 

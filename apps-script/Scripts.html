@@ -261,7 +261,7 @@
 
     const rec = Object.entries(r.aReceber || {}).filter(([, v]) => Math.abs(v) > 0.004).sort((a, b) => b[1] - a[1]);
     $('cardReceber').innerHTML = rec.length ? rec.map(([p, v]) => `<div class="item"><div class="ic t-blue">${ic('users')}</div>
-        <div class="corpo"><div class="t1">${esc(p)}</div><div class="t2">${v > 0 ? 'falta te pagar' : 'pagou a mais'}</div></div>
+        <div class="corpo"><div class="t1">${esc(p)}</div><div class="t2">${p === (st.cfg && st.cfg.donoReembolso) ? (v > 0 ? 'falta o reembolso chegar' : 'reembolso veio a mais') : v > 0 ? 'falta te pagar' : 'pagou a mais'}</div></div>
         <div class="dir"><div class="val num">${brl(Math.abs(v))}</div></div></div>`).join('')
       : vazio('handshake', 'Ninguém te deve nada.');
 
@@ -316,7 +316,7 @@
     const padrao = c.contas.find(x => /Nubank cart/.test(x.nome)) || c.contas[0];
     if (padrao) $('fConta').value = padrao.nome;
     $('fData').value = hojeISO();
-    ajustarForma(); atualizarDicas();
+    ajustarForma(); atualizarDicas(); ajustarReemb();
   }
   function contaSel() { return (st.cfg.contas || []).find(x => x.nome === $('fConta').value) || {}; }
   function ajustarForma() {
@@ -339,6 +339,13 @@
     const pg = dataPagamento();
     $('dicaPaga').innerHTML = pg ? `${ic('calendar-clock', 'sm')} Cai na fatura que vence em <b>${String(pg.getDate()).padStart(2, '0')}/${String(pg.getMonth() + 1).padStart(2, '0')}/${pg.getFullYear()}</b>${n > 1 ? ' (1ª parcela)' : ''}.` : '';
   }
+  const RE_REEMB = /fisio|terapi|psic[oó]l/i;
+  function reembAtivo() { return st.tipo === 'Despesa' && $('fReemb').checked; }
+  function ajustarReemb() {
+    $('boxReemb').hidden = st.tipo !== 'Despesa';
+    $('boxDono').hidden = reembAtivo();
+    if (reembAtivo() && !$('fCat').value) $('fCat').value = 'Saúde';
+  }
   function setTipo(t) {
     st.tipo = t;
     document.querySelectorAll('#segTipo button').forEach(b => b.classList.toggle('on', b.dataset.tipo === t));
@@ -355,14 +362,14 @@
     const d = {
       data: $('fData').value, descricao: $('fDesc').value.trim(), tipo: st.tipo, valor: valor,
       valorEhTotal: $('fTotal').value === '1', categoria: $('fCat').value, conta: $('fConta').value,
-      forma: $('fForma').value, dono: $('fDono').value, parcelas: $('fParc').value,
-      etiqueta: $('fEtiq').value, obs: $('fObs').value, origem: 'Manual',
+      forma: $('fForma').value, dono: reembAtivo() ? st.cfg.donoReembolso : $('fDono').value, parcelas: $('fParc').value,
+      etiqueta: reembAtivo() ? ($('fEtiq').value || st.cfg.etiquetaReembolso) : $('fEtiq').value, obs: $('fObs').value, origem: 'Manual',
     };
     ocupado(true);
     chamar('addLancamento', [d]).then(r => {
       ocupado(false); fechar();
       toast(r.linhas > 1 ? `Salvo: ${r.linhas} parcelas.` : 'Lançamento salvo.');
-      ['fValor', 'fDesc', 'fObs'].forEach(id => { $(id).value = ''; }); $('fParc').value = 1;
+      ['fValor', 'fDesc', 'fObs'].forEach(id => { $(id).value = ''; }); $('fParc').value = 1; $('fReemb').checked = false; delete $('fReemb').dataset.mexeu; ajustarReemb();
       atualizarDicas();
       carregar(false);
     }).catch(e => { ocupado(false); toast(msgErro(e), true); });
@@ -425,6 +432,11 @@
   $('veu').addEventListener('click', fechar);
   $('segTipo').addEventListener('click', ev => { const b = ev.target.closest('button[data-tipo]'); if (b) setTipo(b.dataset.tipo); });
   $('fConta').addEventListener('change', () => { ajustarForma(); atualizarDicas(); });
+  $('fReemb').addEventListener('change', ajustarReemb);
+  $('fDesc').addEventListener('input', () => {
+    if (st.tipo === 'Despesa' && !$('fReemb').dataset.mexeu && RE_REEMB.test($('fDesc').value)) { $('fReemb').checked = true; ajustarReemb(); }
+  });
+  $('fReemb').addEventListener('click', () => { $('fReemb').dataset.mexeu = '1'; });
   ['fForma', 'fParc', 'fValor', 'fTotal', 'fData'].forEach(id => $(id).addEventListener('input', atualizarDicas));
   $('formNovo').addEventListener('submit', salvarNovo);
   $('formPagar').addEventListener('submit', salvarPagar);

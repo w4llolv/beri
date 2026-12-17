@@ -2,26 +2,26 @@
      Styles.html — estilos do Berry Finanças (mobile first, responsivo)
      Mesma família visual do Pit Stop e do Dragão Guerreiro: tema escuro,
      fonte Inter, ícones em linha, cartões arredondados, barra inferior com botão +.
-     Cor de destaque do Berry: magenta "berry" (--berry).
+     Cor de destaque do Berry: verde esmeralda (a variável segue chamando --berry) (--berry).
      ===================================================================== -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg: #0a0712;
-    --bg-2: #100b1b;
-    --surface: #151022;
-    --surface-2: #1d1630;
-    --surface-3: #261d3d;
+    --bg: #06100c;
+    --bg-2: #0a1712;
+    --surface: #0f1d17;
+    --surface-2: #15271f;
+    --surface-3: #1c3329;
     --line: rgba(255, 255, 255, .07);
     --line-2: rgba(255, 255, 255, .12);
-    --text: #f1ecf8;
-    --muted: #9c92b0;
-    --faint: #6b6282;
-    --berry: #d946ef;
-    --berry-2: #a855f7;
-    --berry-soft: rgba(217, 70, 239, .15);
+    --text: #ecf7f1;
+    --muted: #8fa89b;
+    --faint: #5f7a6d;
+    --berry: #10b981;
+    --berry-2: #059669;
+    --berry-soft: rgba(16, 185, 129, .15);
     --green: #22c55e;
     --green-soft: rgba(34, 197, 94, .14);
     --red: #f43f5e;
@@ -47,7 +47,7 @@
     margin: 0; min-height: 100vh; background: var(--bg); color: var(--text);
     font: 15px/1.45 var(--font); -webkit-font-smoothing: antialiased;
     -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none;
-    background-image: radial-gradient(120% 60% at 50% -10%, rgba(217, 70, 239, .12), transparent 60%);
+    background-image: radial-gradient(120% 60% at 50% -10%, rgba(16, 185, 129, .12), transparent 60%);
     background-attachment: fixed;
   }
   body.travado { overflow: hidden; }
@@ -63,7 +63,7 @@
 
   /* ---------- Tela de abertura ---------- */
   .splash { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: var(--bg);
-    background-image: radial-gradient(80% 50% at 50% 40%, rgba(217, 70, 239, .18), transparent 70%);
+    background-image: radial-gradient(80% 50% at 50% 40%, rgba(16, 185, 129, .18), transparent 70%);
     transition: opacity .45s var(--ease), visibility .45s; }
   .splash.sair { opacity: 0; visibility: hidden; }
   .splash .box { text-align: center; padding: 24px; width: 100%; max-width: 360px; }
@@ -81,10 +81,10 @@
   /* ---------- Barra superior ---------- */
   .appbar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 12px;
     padding: calc(12px + var(--safe-t)) max(16px, calc((100% - 608px) / 2)) 12px;
-    background: rgba(10, 7, 18, .75); backdrop-filter: saturate(160%) blur(18px); -webkit-backdrop-filter: saturate(160%) blur(18px);
+    background: rgba(6, 16, 12, .75); backdrop-filter: saturate(160%) blur(18px); -webkit-backdrop-filter: saturate(160%) blur(18px);
     border-bottom: 1px solid transparent; transition: border-color .25s; }
   .appbar.rolou { border-bottom-color: var(--line); }
-  .appbar .logo { width: 40px; height: 40px; border-radius: 12px; flex: none; box-shadow: 0 4px 14px rgba(217, 70, 239, .25); }
+  .appbar .logo { width: 40px; height: 40px; border-radius: 12px; flex: none; box-shadow: 0 4px 14px rgba(16, 185, 129, .25); }
   .appbar .tt { flex: 1; min-width: 0; }
   .appbar h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
   .mes-sel { display: inline-flex; align-items: center; gap: 2px; font-size: 13px; color: var(--muted); margin-left: -4px; }
@@ -106,6 +106,10 @@
   .view.ativa { display: block; animation: entrar .38s var(--ease) both; }
   .sec-tit { display: flex; align-items: center; justify-content: space-between; margin: 22px 4px 10px; }
   .sec-tit h2 { margin: 0; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  .check { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; margin: 4px 0 12px; border-radius: 14px;
+    background: var(--surface-2); border: 1px solid var(--line); cursor: pointer; }
+  .check input { width: 20px; height: 20px; margin: 2px 0 0; padding: 0; border-radius: 6px; accent-color: var(--berry); flex: none; -webkit-appearance: checkbox; appearance: auto; }
+  .check b { display: block; font-size: 14px; } .check small { display: block; color: var(--muted); font-size: 12.5px; line-height: 1.35; margin-top: 2px; }
   .link-btn { display: inline-flex; align-items: center; gap: 4px; font-size: 13.5px; font-weight: 600; color: var(--berry); padding: 6px 4px; }
   .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
   .card + .card { margin-top: 10px; }
@@ -114,11 +118,11 @@
 
   /* Hero do saldo */
   .hero { position: relative; overflow: hidden; border-radius: 24px; padding: 20px 18px 18px;
-    background: linear-gradient(145deg, #3b0f4a 0%, #1a1030 55%, #120c22 100%);
-    border: 1px solid rgba(217, 70, 239, .25); box-shadow: var(--shadow); }
+    background: linear-gradient(145deg, #0b3d2c 0%, #0f2219 55%, #0a1712 100%);
+    border: 1px solid rgba(16, 185, 129, .25); box-shadow: var(--shadow); }
   .hero::after { content: ''; position: absolute; right: -60px; top: -60px; width: 200px; height: 200px; border-radius: 50%;
-    background: radial-gradient(circle, rgba(217, 70, 239, .32), transparent 70%); pointer-events: none; }
-  .hero .rot { display: flex; align-items: center; gap: 8px; color: #f0abfc; font-size: 12.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; }
+    background: radial-gradient(circle, rgba(16, 185, 129, .32), transparent 70%); pointer-events: none; }
+  .hero .rot { display: flex; align-items: center; gap: 8px; color: #6ee7b7; font-size: 12.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; }
   .hero .valor { font-size: 40px; font-weight: 800; letter-spacing: -.03em; line-height: 1.05; margin: 8px 0 4px; }
   .hero .valor small { font-size: 18px; font-weight: 600; color: var(--muted); margin-right: 4px; letter-spacing: 0; }
   .hero .linhas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; position: relative; z-index: 1; }
@@ -177,14 +181,14 @@
   .chips::-webkit-scrollbar { display: none; }
   .chip { flex: none; padding: 9px 14px; border-radius: 99px; font-size: 13.5px; font-weight: 600; color: var(--muted);
     background: var(--surface); border: 1px solid var(--line); transition: all .2s var(--ease); }
-  .chip.on { background: var(--text); color: #120c1e; border-color: var(--text); }
+  .chip.on { background: var(--text); color: #06100c; border-color: var(--text); }
 
   /* Botões */
   .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 13px 18px; border-radius: 14px;
     font-weight: 700; font-size: 15px; transition: transform .15s var(--ease), opacity .2s; }
   .btn:active { transform: scale(.97); }
   .btn:disabled { opacity: .5; }
-  .btn.pri { background: linear-gradient(135deg, var(--berry), var(--berry-2)); color: #fff; box-shadow: 0 8px 20px rgba(217, 70, 239, .28); }
+  .btn.pri { background: linear-gradient(135deg, var(--berry), var(--berry-2)); color: #fff; box-shadow: 0 8px 20px rgba(16, 185, 129, .28); }
   .btn.sec { background: var(--surface-2); border: 1px solid var(--line-2); }
   .btn.mini { padding: 8px 12px; font-size: 13px; border-radius: 12px; }
   .btn.larga { width: 100%; }
@@ -212,21 +216,21 @@
   /* ---------- Barra inferior ---------- */
   .nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
     padding: 8px 10px calc(8px + var(--safe-b)); display: grid; grid-template-columns: repeat(5, 1fr); align-items: end;
-    background: rgba(12, 8, 22, .88); backdrop-filter: saturate(160%) blur(20px); -webkit-backdrop-filter: saturate(160%) blur(20px);
+    background: rgba(8, 18, 14, .88); backdrop-filter: saturate(160%) blur(20px); -webkit-backdrop-filter: saturate(160%) blur(20px);
     border-top: 1px solid var(--line); }
   .tab { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0; font-size: 11px; font-weight: 600; color: var(--faint); transition: color .2s; position: relative; }
   .tab .i { width: 23px; height: 23px; transition: transform .25s var(--ease); }
   .tab.on { color: var(--text); }
   .tab.on .i { color: var(--berry); transform: translateY(-1px); }
-  .tab .ponto { position: absolute; top: 2px; right: calc(50% - 18px); width: 8px; height: 8px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 0 2px rgba(12, 8, 22, 1); }
+  .tab .ponto { position: absolute; top: 2px; right: calc(50% - 18px); width: 8px; height: 8px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 0 2px rgba(8, 18, 14, 1); }
   .fab-wrap { display: grid; place-items: center; }
   .fab { width: 56px; height: 56px; border-radius: 18px; display: grid; place-items: center; margin-top: -26px; color: #fff;
-    background: linear-gradient(135deg, var(--berry), var(--berry-2)); box-shadow: 0 10px 26px rgba(217, 70, 239, .45); transition: transform .15s var(--ease); }
+    background: linear-gradient(135deg, var(--berry), var(--berry-2)); box-shadow: 0 10px 26px rgba(16, 185, 129, .45); transition: transform .15s var(--ease); }
   .fab:active { transform: scale(.92); }
   .fab .i { width: 26px; height: 26px; stroke-width: 2.4; }
 
   /* ---------- Folhas (bottom sheets) ---------- */
-  .veu { position: fixed; inset: 0; z-index: 70; background: rgba(2, 1, 6, .6); opacity: 0; pointer-events: none; transition: opacity .25s; }
+  .veu { position: fixed; inset: 0; z-index: 70; background: rgba(1, 4, 3, .6); opacity: 0; pointer-events: none; transition: opacity .25s; }
   .veu.on { opacity: 1; pointer-events: auto; }
   .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 80; max-height: 92vh; overflow-y: auto; overscroll-behavior: contain;
     background: var(--surface); border-top: 1px solid var(--line-2); border-radius: 26px 26px 0 0;
@@ -239,13 +243,13 @@
   .sheet .rodape-sheet { margin-top: 18px; }
 
   /* Ocupado e toast */
-  .ocupado { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: rgba(2, 1, 6, .55); opacity: 0; pointer-events: none; transition: opacity .2s; }
+  .ocupado { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: rgba(1, 4, 3, .55); opacity: 0; pointer-events: none; transition: opacity .2s; }
   .ocupado.on { opacity: 1; pointer-events: auto; }
   .ocupado .box { background: var(--surface-2); border: 1px solid var(--line-2); border-radius: 22px; padding: 22px 26px; text-align: center; min-width: 180px; box-shadow: var(--shadow); }
   .ocupado .txt { margin-top: 12px; font-weight: 600; font-size: 14px; }
   .spin { display: inline-block; width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--line-2); border-top-color: var(--berry); animation: girar .8s linear infinite; }
   .toast { position: fixed; left: 50%; bottom: calc(var(--nav-h) + 22px + var(--safe-b)); z-index: 95; transform: translate(-50%, 20px);
-    display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-radius: 14px; background: var(--text); color: #120c1e;
+    display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-radius: 14px; background: var(--text); color: #06100c;
     font-weight: 600; font-size: 14px; box-shadow: var(--shadow); opacity: 0; pointer-events: none; transition: all .3s var(--ease); max-width: 90vw; }
   .toast.on { opacity: 1; transform: translate(-50%, 0); }
   .toast.erro { background: var(--red); color: #fff; }

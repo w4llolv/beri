@@ -1,11 +1,11 @@
 /* Berry — cache da casca estática do GitHub Pages.
    O conteúdo principal hospedado no Google Apps Script exige internet. */
 'use strict';
-const CACHE_NAME = 'berry-shell-v3';
+const CACHE_NAME = 'berry-shell-v4';
 const SHELL_FILES = [
   './', './index.html', './manifest.json',
-  './icons/icon-192.png', './icons/icon-512.png',
-  './icons/icon-192-maskable.png', './icons/icon-512-maskable.png'
+  './icons/berry-verde-192.png', './icons/berry-verde-512.png',
+  './icons/berry-verde-192-maskable.png', './icons/berry-verde-512-maskable.png'
 ];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME)

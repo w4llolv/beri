@@ -8,7 +8,7 @@
   <base target="_top">
   <meta charset="utf-8">
   <meta name="color-scheme" content="dark">
-  <meta name="theme-color" content="#0a0712">
+  <meta name="theme-color" content="#06100c">
   <title>Berry Finanças</title>
   <?!= include('Styles'); ?>
 </head>
@@ -20,8 +20,8 @@
     <div class="box">
       <svg class="cena" viewBox="0 0 260 150" aria-hidden="true">
         <defs>
-          <linearGradient id="sp-mar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7e22ce"/><stop offset="1" stop-color="#2e1065"/></linearGradient>
-          <radialGradient id="sp-berry" cx=".35" cy=".35" r=".8"><stop offset="0" stop-color="#f0abfc"/><stop offset=".45" stop-color="#d946ef"/><stop offset="1" stop-color="#7e22ce"/></radialGradient>
+          <linearGradient id="sp-mar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0f766e"/><stop offset="1" stop-color="#064e3b"/></linearGradient>
+          <radialGradient id="sp-berry" cx=".35" cy=".35" r=".8"><stop offset="0" stop-color="#a7f3d0"/><stop offset=".45" stop-color="#10b981"/><stop offset="1" stop-color="#065f46"/></radialGradient>
         </defs>
         <!-- berries subindo -->
         <g>
@@ -32,29 +32,29 @@
         <!-- barco balançando, com bandeira pirata própria (berry sobre ossos cruzados) -->
         <g>
           <animateTransform attributeName="transform" type="rotate" values="-4 130 96;4 130 96;-4 130 96" dur="2.4s" repeatCount="indefinite" calcMode="spline" keyTimes="0;.5;1" keySplines=".45 0 .55 1;.45 0 .55 1"/>
-          <line x1="130" y1="14" x2="130" y2="94" stroke="#e9d5ff" stroke-width="3" stroke-linecap="round"/>
-          <path d="M106 30 Q 130 38 154 30 L 158 62 Q 130 70 102 62 Z" fill="#f5f3ff"/>
-          <path d="M110 68 Q 130 75 150 68 L 154 86 Q 130 92 106 86 Z" fill="#e9d5ff"/>
-          <g transform="translate(130 46)"><circle r="7" fill="#c026d3"/><path d="M-3 -7 q2 -4 6 -4" stroke="#16a34a" stroke-width="1.6" fill="none" stroke-linecap="round"/></g>
+          <line x1="130" y1="14" x2="130" y2="94" stroke="#d1fae5" stroke-width="3" stroke-linecap="round"/>
+          <path d="M106 30 Q 130 38 154 30 L 158 62 Q 130 70 102 62 Z" fill="#f0fdf4"/>
+          <path d="M110 68 Q 130 75 150 68 L 154 86 Q 130 92 106 86 Z" fill="#d1fae5"/>
+          <g transform="translate(130 46)"><circle r="7" fill="#059669"/><path d="M-3 -7 q2 -4 6 -4" stroke="#3f6212" stroke-width="1.6" fill="none" stroke-linecap="round"/></g>
           <!-- bandeira -->
-          <path d="M131 14 L 156 17 L 152 22 L 156 27 L 131 28 Z" fill="#14081f"/>
+          <path d="M131 14 L 156 17 L 152 22 L 156 27 L 131 28 Z" fill="#06100c"/>
           <g transform="translate(142 21)">
-            <line x1="-6" y1="-4" x2="6" y2="4" stroke="#f5f3ff" stroke-width="1.6" stroke-linecap="round"/>
-            <line x1="-6" y1="4" x2="6" y2="-4" stroke="#f5f3ff" stroke-width="1.6" stroke-linecap="round"/>
-            <circle r="3.4" fill="#d946ef"/>
+            <line x1="-6" y1="-4" x2="6" y2="4" stroke="#f0fdf4" stroke-width="1.6" stroke-linecap="round"/>
+            <line x1="-6" y1="4" x2="6" y2="-4" stroke="#f0fdf4" stroke-width="1.6" stroke-linecap="round"/>
+            <circle r="3.4" fill="#10b981"/>
           </g>
           <!-- casco -->
-          <path d="M78 92 Q 130 100 182 92 L 170 112 Q 130 118 90 112 Z" fill="#4c1d95"/>
-          <path d="M78 92 Q 130 100 182 92 L 180 97 Q 130 105 80 97 Z" fill="#a855f7"/>
-          <path d="M182 92 Q 196 86 198 78" stroke="#a855f7" stroke-width="4" stroke-linecap="round" fill="none"/>
-          <circle cx="106" cy="104" r="2.8" fill="#f0abfc"/><circle cx="124" cy="106" r="2.8" fill="#f0abfc"/><circle cx="142" cy="106" r="2.8" fill="#f0abfc"/><circle cx="160" cy="104" r="2.8" fill="#f0abfc"/>
+          <path d="M78 92 Q 130 100 182 92 L 170 112 Q 130 118 90 112 Z" fill="#134e4a"/>
+          <path d="M78 92 Q 130 100 182 92 L 180 97 Q 130 105 80 97 Z" fill="#10b981"/>
+          <path d="M182 92 Q 196 86 198 78" stroke="#10b981" stroke-width="4" stroke-linecap="round" fill="none"/>
+          <circle cx="106" cy="104" r="2.8" fill="#a7f3d0"/><circle cx="124" cy="106" r="2.8" fill="#a7f3d0"/><circle cx="142" cy="106" r="2.8" fill="#a7f3d0"/><circle cx="160" cy="104" r="2.8" fill="#a7f3d0"/>
         </g>
         <!-- mar -->
         <path fill="url(#sp-mar)" opacity=".9" d="M0 110 Q 32 100 65 110 T 130 110 T 195 110 T 260 110 V150 H0 Z">
           <animate attributeName="d" dur="3s" repeatCount="indefinite"
             values="M0 110 Q 32 100 65 110 T 130 110 T 195 110 T 260 110 V150 H0 Z;M0 110 Q 32 120 65 110 T 130 110 T 195 110 T 260 110 V150 H0 Z;M0 110 Q 32 100 65 110 T 130 110 T 195 110 T 260 110 V150 H0 Z"/>
         </path>
-        <path fill="#2e1065" d="M0 122 Q 40 114 80 122 T 160 122 T 240 122 T 320 122 V150 H0 Z">
+        <path fill="#064e3b" d="M0 122 Q 40 114 80 122 T 160 122 T 240 122 T 320 122 V150 H0 Z">
           <animateTransform attributeName="transform" type="translate" values="0 0;-80 0" dur="4s" repeatCount="indefinite"/>
         </path>
       </svg>
@@ -188,7 +188,8 @@
         <div class="campo"><label for="fForma">Forma</label><select id="fForma"></select></div>
         <div class="campo"><label for="fCat">Categoria</label><select id="fCat"></select></div>
       </div>
-      <div class="campo"><label for="fDono">De quem é o dinheiro</label><select id="fDono"></select></div>
+      <label class="check" id="boxReemb"><input type="checkbox" id="fReemb"><span><b>Vou receber de volta</b><small>Fisioterapia, terapia: não conta como gasto seu e fica em "Te devem" até o reembolso chegar.</small></span></label>
+      <div class="campo" id="boxDono"><label for="fDono">De quem é o dinheiro</label><select id="fDono"></select></div>
       <div id="boxParcelas">
         <div class="linha2">
           <div class="campo"><label for="fParc">Parcelas</label><input id="fParc" type="number" min="1" max="48" value="1" inputmode="numeric"></div>
