@@ -1,5 +1,8 @@
 # Versões
 
+## Apps Script 2.2.1 (17/12/2026)
+- Automação: fatura Nubank em CSV com valores "43,00"; estorno cancela a compra; parcelas na fatura certa; regras de categoria ajustadas. Só `Automacao.gs` mudou.
+
 ## Apps Script 2.3.0 (17/12/2026)
 - Menu Berry: "Ligar automação (e-mails + Pit Stop)" e "Rodar automação agora".
 - Início: quadro "Para revisar" com os lançamentos automáticos; tocar abre a revisão (corrigir, confirmar ou descartar), "Confirmar todos" e "Buscar". Possíveis duplicados aparecem em vermelho.

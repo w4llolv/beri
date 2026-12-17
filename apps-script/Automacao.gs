@@ -43,6 +43,10 @@ const AUTO_CHAVES = {
 
 // Palavra na descrição -> categoria. Você pode acrescentar regras na aba Automação (colunas E e F).
 const AUTO_REGRAS_PADRAO = [
+  ['mercadocar', 'Manutenção carro'], ['mercado car', 'Manutenção carro'], ['funilaria', 'Manutenção carro'],
+  ['autocenter', 'Manutenção carro'], ['lava rapido', 'Manutenção carro'],
+  ['shellbox', 'Combustível'], ['eventim', 'Lazer e rolês'], ['sympla', 'Lazer e rolês'], ['decolar', 'Lazer e rolês'],
+  ['hirota', 'Mercado'], ['amazonprime', 'Compras'],
   ['shell', 'Combustível'], ['posto', 'Combustível'], ['ipiranga', 'Combustível'], ['petrobras', 'Combustível'],
   ['auto posto', 'Combustível'], ['combustiveis', 'Combustível'],
   ['pedagio', 'Transporte'], ['sem parar', 'Transporte'], ['conectcar', 'Transporte'], ['veloe', 'Transporte'],
@@ -234,8 +238,9 @@ function novoAuto_(cfg, ctx, novos, d) {
   const valor = Math.round(Math.abs(Number(d.valor)) * 100) / 100;
   if (!valor) return null;
   const k = d.conta + '|' + centavos_(valor);
+  const tol = (d.parcela > 1 ? 40 * 24 : 36) * 3600 * 1000; // parcelas: a data é estimada
   const parecido = (ctx.porContaValor[k] || []).find(x =>
-    x.data instanceof Date && Math.abs(x.data - d.data) <= 36 * 3600 * 1000);
+    x.data instanceof Date && Math.abs(x.data - d.data) <= tol);
   (ctx.porContaValor[k] = ctx.porContaValor[k] || []).push({ id: id, data: d.data });
   const marca = parecido ? '[REVISAR: possível duplicado de ' + parecido.id + ']' : AUTO.MARCA;
   const categoria = d.categoria || categorizar_(cfg, ctx, d.descricao, d.tipo);
@@ -255,7 +260,8 @@ function categorizar_(cfg, ctx, desc, tipo) {
   const aprendida = ctx.aprendidas[chaveDesc_(desc)];
   if (aprendida) return aprendida;
   const t = ' ' + normalizar_(desc) + ' ';
-  const r = cfg.regras.find(x => x[0] && t.indexOf(x[0]) >= 0);
+  // Palavras curtas (bar, tim, 99...) só valem como palavra inteira: "bar" não pega "barbearia".
+  const r = cfg.regras.find(x => x[0] && t.indexOf(x[0].length <= 5 ? ' ' + x[0] + ' ' : x[0]) >= 0);
   return r ? r[1] : 'Outros';
 }
 
@@ -331,20 +337,34 @@ function parseNubankCsv_(txt, cfg) {
       }, c));
     });
   } else if (h[0] === 'date' && h[1] === 'title') {
+    // Valores vêm como "43,00" ou "- 4.959,39". Negativo = pagamento ou estorno.
+    const itens = linhas.slice(1).filter(r => r.length >= 3 && r[0])
+      .map(r => ({ r: r, v: numBR_(String(r[2]).replace(/\s/g, '')) }));
+    // Estorno: tira a compra de mesmo valor (e mesmo nome, se houver) em vez de lançar as duas
+    itens.filter(x => x.v < 0 && /estorno/i.test(x.r[1])).forEach(e => {
+      const nome = normalizar_((String(e.r[1]).match(/\(([^)]+)\)/) || [])[1]);
+      const c = itens.find(x => x.v > 0 && !x.usado && Math.abs(x.v + e.v) < 0.005 &&
+        (!nome || normalizar_(x.r[1]).indexOf(nome) >= 0));
+      if (c) c.usado = true;
+    });
     const vistos = {};
-    linhas.slice(1).forEach(r => {
-      if (r.length < 3 || !r[0]) return;
-      const v = Number(r[2]);
-      if (!(v > 0)) return; // pagamentos e estornos ficam de fora
-      const base = r[0] + '|' + r[1] + '|' + r[2];
+    itens.forEach(x => {
+      const r = x.r, v = x.v;
+      if (!(v > 0) || x.usado) return;
+      const base = r[0] + '|' + r[1] + '|' + v;
       vistos[base] = (vistos[base] || 0) + 1;
       const parc = String(r[1]).match(/Parcela\s*(\d+)\s*\/\s*(\d+)/i);
+      const p = parc ? +parc[1] : 1;
+      // Nas parcelas 2+, a data do CSV é a da fatura; voltamos (p-1) meses para a fórmula
+      // da planilha empurrar a parcela de volta para esta fatura.
+      const data = parseData_(r[0]);
+      if (p > 1) data.setMonth(data.getMonth() - (p - 1));
       out.push({
-        chave: 'NUC-' + hash_(base + '|' + vistos[base]), data: parseData_(r[0]), valor: v,
+        chave: 'NUC-' + hash_(base + '|' + vistos[base]), data: data, valor: v,
         descricao: limpar_(String(r[1]).replace(/\s*-\s*Parcela.*$/i, '')), tipo: 'Despesa',
         conta: 'Nubank cartão', forma: 'Crédito', origem: AUTO.ORIGEM_EXTRATO,
-        parcela: parc ? +parc[1] : 1, parcelas: parc ? +parc[2] : 1,
-        obs: 'Fatura Nubank: ' + r[1],
+        parcela: p, parcelas: parc ? +parc[2] : 1,
+        obs: 'Fatura Nubank: ' + r[1] + (p > 1 ? ' (data no extrato ' + r[0] + ')' : ''),
       });
     });
   }
