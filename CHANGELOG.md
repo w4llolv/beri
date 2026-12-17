@@ -1,5 +1,10 @@
 # Versões
 
+## Apps Script 2.7.0 (17/12/2026)
+- Contas fixas: coluna M "Vem no boleto de". Conta de gás vem no boleto do Condomínio: ao pagar, informa o total e o gás; o app lança os dois separados.
+- Reserva conta pela categoria (Almoço trabalho) ou pelas palavras. Categorias novas: Almoço trabalho e Cuidado pessoal (ícone tesoura).
+- Inclui Automacao.gs com as regras de categoria de dezembro (commit 0495d07).
+
 ## Automacao.gs (entra na próxima versão)
 - Novas regras de categoria aprendidas nos extratos de dezembro: almoço do trabalho (JMRC/July), posto Verona, cinema, estacionamento Aliansce, depósito de material. Só `Automacao.gs` mudou.
 

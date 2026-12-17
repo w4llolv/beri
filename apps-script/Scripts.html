@@ -21,7 +21,7 @@
 
   const ICONE_CAT = {
     'Moradia': 'home', 'Financiamento apartamento': 'building-2', 'Contas de casa': 'zap', 'Mercado': 'shopping-cart',
-    'Alimentação fora': 'utensils', 'Transporte': 'car', 'Combustível': 'fuel', 'Manutenção carro': 'wrench',
+    'Alimentação fora': 'utensils', 'Almoço trabalho': 'utensils', 'Cuidado pessoal': 'scissors', 'Transporte': 'car', 'Combustível': 'fuel', 'Manutenção carro': 'wrench',
     'Saúde': 'heart-pulse', 'Plano de saúde': 'heart-pulse', 'Educação': 'graduation-cap', 'Lazer e rolês': 'ticket',
     'Compras': 'shopping-bag', 'Assinaturas': 'tv', 'Presentes': 'gift', 'Pets': 'paw-print', 'Investimento': 'piggy-bank',
     'Salário': 'banknote', 'Outras receitas': 'banknote', 'Esportes': 'trending-up',
@@ -160,10 +160,10 @@
   }
   function itemConta(c, comBotao) {
     const [cls, txt] = statusConta(c);
-    const comAcao = !feita(c) && comBotao && c.modo !== 'Cartão';
+    const comAcao = !feita(c) && comBotao && c.modo !== 'Cartão' && !c.junto;
     const acao = comAcao
       ? `<button type="button" class="btn sec mini" data-pagar="${c.linha}">${ic('check', 'sm')}${c.modo === 'Entrada' ? 'Recebi' : 'Paguei'}</button>`
-      : `<span class="badge ${cls}">${esc(txt)}</span>`;
+      : `<span class="badge ${cls}">${esc(c.junto && !feita(c) ? 'No boleto: ' + c.junto : txt)}</span>`;
     const icone = c.modo === 'Cartão' ? 'credit-card' : c.modo === 'Entrada' ? 'handshake' : cls === 'pago' ? 'circle-check-big' : 'clock';
     const extra = [c.dono && c.dono !== EU ? c.dono : '', c.modo === 'Cartão' ? c.pagaCom : ''].filter(Boolean).join(' · ');
     return `<div class="item"><div class="ic ${cls === 'pago' ? 't-green' : cls === 'atras' ? 't-red' : c.modo === 'Entrada' ? 't-blue' : 't-amber'}">${ic(icone)}</div>
@@ -398,7 +398,12 @@
     $('pDataLbl').textContent = ent ? 'Data em que chegou' : 'Data do pagamento';
     $('pagarDica').textContent = ent ? 'A entrada vai para o extrato e para a conta da ' + (c.dono || '') + '.' : 'O gasto entra no extrato automaticamente.';
     st.pagarEntrada = ent;
-    $('pValor').value = c.valor != null ? String(c.valor).replace('.', ',') : '';
+    const partes = (c.partes || []).filter(p => !feita(p));
+    st.pagarPartes = partes;
+    const total = (Number(c.valor) || 0) + partes.reduce((s, p) => s + (Number(p.valor) || 0), 0);
+    $('pValor').value = total ? total.toFixed(2).replace('.', ',') : '';
+    $('pPartes').innerHTML = partes.length ? `<div class="dica" style="margin-bottom:8px">Digite acima o <b>total do boleto</b>. ${esc(c.conta)} fica com o total menos ${partes.map(p => esc(p.conta)).join(', ')}.</div>` +
+      partes.map((p, i) => `<div class="campo"><label for="pParte${i}">${esc(p.conta)} (vem no boleto)</label><input id="pParte${i}" inputmode="decimal" value="${p.valor != null ? String(Number(p.valor).toFixed(2)).replace('.', ',') : ''}"></div>`).join('') : '';
     $('pData').value = hojeISO();
     abrir('sheetPagar');
   }
@@ -407,7 +412,9 @@
     const v = lerValor($('pValor').value);
     if (!(v > 0)) { toast('Informe o valor pago.', true); return; }
     ocupado(true, 'Registrando…');
-    chamar('marcarPago', [st.pagarLinha, v, $('pData').value]).then(() => {
+    const partes = (st.pagarPartes || []).map((p, i) => ({ linha: p.linha, valor: lerValor($('pParte' + i).value) || 0 }));
+    if (partes.length && partes.reduce((s, p) => s + p.valor, 0) >= v) { toast('O total do boleto precisa ser maior que as partes.', true); return; }
+    chamar('marcarPago', [st.pagarLinha, v, $('pData').value, partes]).then(() => {
       ocupado(false); fechar(); toast(st.pagarEntrada ? 'Entrada registrada.' : 'Conta marcada como paga.'); carregar(false);
     }).catch(e => { ocupado(false); toast(msgErro(e), true); });
   }

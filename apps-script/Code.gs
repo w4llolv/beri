@@ -4,7 +4,7 @@
  * (Extensões > Apps Script). Veja LEIA-ME.md para instalar.
  */
 
-const VERSAO = '2.6.0';
+const VERSAO = '2.7.0';
 // Planilha "Finanças - núcleo (2027)". Usada se o script não estiver dentro da planilha.
 const PLANILHA_ID = '1nklwec4y6T5zAqLTDXaH2NaBAvOel9sDr7cS9Qva_hU';
 
@@ -31,8 +31,8 @@ const ETIQUETA_REEMBOLSO = 'Reembolso plano de saúde';
 // deste dia conta no resumo do mês seguinte (o extrato continua mostrando a data real).
 const DIA_SALARIO_MES_SEGUINTE = 25;
 // Contas fixas: colunas I, J, K (criadas pela 2.4.0)
-const FIXAS_COLS = 12;
-const FIXAS_CAB_NOVOS = ['Tipo', 'Periodicidade', 'Mês de renovação (anual)', 'Palavras da reserva'];
+const FIXAS_COLS = 13;
+const FIXAS_CAB_NOVOS = ['Tipo', 'Periodicidade', 'Mês de renovação (anual)', 'Palavras da reserva', 'Vem no boleto de'];
 // Reserva = valor separado todo mês para um gasto que varia (ex.: almoço do trabalho)
 const TIPOS_FIXA = ['Conta', 'Assinatura', 'Entrada', 'Reserva'];
 
@@ -65,7 +65,7 @@ function onOpen() {
     .addSeparator()
     .addItem('Importar dados da planilha antiga', 'importarDadosAntigos')
     .addItem('Registrar compras da amiga do PicPay', 'registrarComprasAmiga')
-    .addItem('Ajustes da versão 2.6.0 (rodar uma vez)', 'ajustesV250')
+    .addItem('Ajustes da versão 2.7.0 (rodar uma vez)', 'ajustesV250')
     .addSeparator()
     .addItem('Ligar automação (e-mails + Pit Stop)', 'instalarAutomacao')
     .addItem('Rodar automação agora', 'automacaoRodarAgora')
@@ -221,10 +221,11 @@ function gerarStatusDoMes(ano, mes) { return gerarStatusMes_(new Date(ano, mes -
 function garantirColunasFixas_() {
   const sh = aba_(ABA.FIXAS);
   if (sh.getMaxColumns() < FIXAS_COLS) sh.insertColumnsAfter(sh.getMaxColumns(), FIXAS_COLS - sh.getMaxColumns());
-  const cab = sh.getRange(1, 9, 1, 4).getValues()[0];
+  const cab = sh.getRange(1, 9, 1, 5).getValues()[0];
   if (cab.some(c => c === '')) {
-    sh.getRange(1, 9, 1, 4).setValues([FIXAS_CAB_NOVOS]);
-    sh.getRange(1, 9, 1, 4).setFontWeight('bold');
+    sh.getRange(1, 9, 1, 5).setValues([FIXAS_CAB_NOVOS]);
+    sh.getRange(1, 9, 1, 5).setFontWeight('bold');
+    sh.getRange(1, 13).setNote('Conta que vem dentro do boleto de outra (ex.: Conta de gás vem no boleto do Condomínio). Ao pagar o boleto, o app pede o total e separa as duas.');
     sh.getRange(1, 12).setNote('Só para Tipo = Reserva: partes da descrição que contam nesta reserva, separadas por ; (ex.: JMRC;JULY). Vazio = conta toda a categoria.');
   }
   const lista = l => SpreadsheetApp.newDataValidation().requireValueInList(l, true).setAllowInvalid(true).build();
@@ -250,6 +251,7 @@ function lerFixas_() {
       linha: i + 2, nome: r[0], categoria: r[1], valor: r[2] === '' ? null : Number(r[2]),
       dia: Number(r[3]) || null, pagaCom: r[4], dono: r[5] || DONO_PADRAO, ativa: String(r[6]) !== 'Não', obs: r[7],
       tipo: tipo, anual: r[9] === 'Anual', mesRenov: Number(r[10]) || null,
+      junto: r[12] || '',
       palavras: String(r[11] || '').split(';').map(x => x.trim().toUpperCase()).filter(Boolean),
       modo: tipo === 'Reserva' ? 'Reserva' : tipo === 'Entrada' ? 'Entrada' : tipos[r[4]] === 'Cartão de crédito' ? 'Cartão' : 'Boleto/Pix',
     };
@@ -383,13 +385,19 @@ function getStatusMes(ano, mes) {
         vencimento: o.r[3] instanceof Date ? fmt_(o.r[3], 'dd/MM') : '',
         status: o.r[4], pagoEm: o.r[5] instanceof Date ? fmt_(o.r[5], 'dd/MM') : '',
         modo: f.modo || 'Boleto/Pix', tipo: f.tipo || 'Conta', pagaCom: f.pagaCom || '', dono: f.dono || DONO_PADRAO,
+        junto: f.junto || '',
       };
+    }).map((c, i, todas) => {
+      // Contas que vêm no mesmo boleto (ex.: gás no boleto do condomínio)
+      c.partes = todas.filter(x => x.junto && x.junto === c.conta)
+        .map(x => ({ linha: x.linha, conta: x.conta, valor: x.valor, status: x.status }));
+      return c;
     });
 }
 
 /**
  * Reservas do mês (ex.: almoço do trabalho, R$ 400): quanto já foi gasto, pela data da compra,
- * nos seus lançamentos cuja descrição tem uma das palavras (ou, sem palavras, na mesma categoria).
+ * nos seus lançamentos da mesma categoria ou cuja descrição tem uma das palavras.
  */
 function getReservas(ano, mes) {
   const res = lerFixas_().filter(f => f.ativa && f.tipo === 'Reserva');
@@ -403,7 +411,7 @@ function getReservas(ano, mes) {
       if (!r[0] || r[3] !== 'Despesa' || r[8] !== DONO_PADRAO || !(r[1] instanceof Date)) return;
       if (r[1].getFullYear() !== ano || r[1].getMonth() !== mes - 1) return;
       const desc = String(r[2]).toUpperCase();
-      const casa = f.palavras.length ? f.palavras.some(p => desc.indexOf(p) >= 0) : r[5] === f.categoria;
+      const casa = r[5] === f.categoria || f.palavras.some(p => desc.indexOf(p) >= 0);
       if (casa) { gasto += Number(r[4]) || 0; n++; }
     });
     return { nome: f.nome, categoria: f.categoria, reservado: f.valor || 0, gasto: Math.round(gasto * 100) / 100, vezes: n };
@@ -423,8 +431,20 @@ function getAssinaturas() {
  * Marca uma conta fixa como paga e cria o lançamento correspondente.
  * valor (opcional) substitui o valor previsto.
  */
-function marcarPago(linha, valor, dataStr) {
+function marcarPago(linha, valor, dataStr, partes) {
   const st = aba_(ABA.STATUS);
+  // Boleto com outra conta dentro (ex.: condomínio + gás): valor = total do boleto.
+  // Cada parte vira o próprio lançamento e o resto fica para esta conta.
+  if (partes && partes.length && valor !== undefined && valor !== null && valor !== '') {
+    let resto = Number(valor);
+    partes.forEach(p => {
+      const v = Number(p.valor) || 0;
+      if (v > 0) { marcarPago(p.linha, v, dataStr); resto -= v; }
+    });
+    resto = Math.round(resto * 100) / 100;
+    if (!(resto > 0)) throw new Error('O total do boleto precisa ser maior que as partes.');
+    valor = resto;
+  }
   const r = st.getRange(linha, 1, 1, 7).getValues()[0];
   if (['Pago', 'Recebido', 'No cartão'].indexOf(r[4]) >= 0) return { ok: true, jaPago: true };
   const fixas = aba_(ABA.FIXAS);
