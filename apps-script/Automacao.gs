@@ -43,6 +43,7 @@ const AUTO_CHAVES = {
 
 // Palavra na descrição -> categoria. Você pode acrescentar regras na aba Automação (colunas E e F).
 const AUTO_REGRAS_PADRAO = [
+  ['barbearia', 'Cuidado pessoal'], ['barbershop', 'Cuidado pessoal'], ['salao', 'Cuidado pessoal'],
   ['jmrc', 'Alimentação fora'], ['july', 'Alimentação fora'], ['verona', 'Combustível'],
   ['mercadocar', 'Manutenção carro'], ['mercado car', 'Manutenção carro'], ['funilaria', 'Manutenção carro'],
   ['autocenter', 'Manutenção carro'], ['lava rapido', 'Manutenção carro'],
@@ -357,9 +358,45 @@ function lerNubankCsv_(cfg, ctx, novos) {
     m.getAttachments().forEach(a => {
       if (!/\.csv$/i.test(a.getName())) return;
       const txt = a.getDataAsString('UTF-8').replace(/^\uFEFF/, '');
-      parseNubankCsv_(txt, cfg).forEach(d => novoAuto_(cfg, ctx, novos, d));
+      parseNubankCsv_(txt, cfg).forEach(d => lancarNubankConta_(cfg, ctx, novos, d));
     });
   });
+}
+
+/**
+ * O boleto do condomínio vem com o gás junto. O Wallace separa: gás = valor do boleto (Contas fixas
+ * "Conta de gás"), condomínio = total do boleto menos o gás. Lança as duas linhas para revisar.
+ */
+function lancarNubankConta_(cfg, ctx, novos, d) {
+  const ehCondominio = d.tipo === 'Despesa' && d.conta === 'Nubank conta' && /condominio/.test(normalizar_(d.obs));
+  const gas = ehCondominio ? valorGas_(ctx) : 0;
+  if (!(gas > 0 && gas < d.valor)) { novoAuto_(cfg, ctx, novos, d); return; }
+  const total = Math.round(d.valor * 100) / 100;
+  const condo = Math.round((total - gas) * 100) / 100;
+  const br = v => v.toFixed(2).replace('.', ',');
+  const nota = 'Boleto ' + br(total) + ' = condomínio ' + br(condo) + ' + gás ' + br(gas) +
+    ' (gás pelo valor de Contas fixas: confira no boleto e ajuste as duas linhas). ' + d.obs;
+  const a = novoAuto_(cfg, ctx, novos, Object.assign({}, d, {
+    valor: condo, descricao: 'Condomínio', categoria: 'Moradia', obs: nota }));
+  novoAuto_(cfg, ctx, novos, Object.assign({}, d, {
+    chave: d.chave + '-GAS', valor: gas, descricao: 'Conta de gás', categoria: 'Contas de casa', obs: nota, extra: null }));
+  // O condomínio muda todo mês: marca a conta fixa pendente pelo nome, não pelo valor.
+  const fx = a && (ctx.fixasPendentes || []).find(f => !f.usada && !f.entrada &&
+    /^condominio$/.test(normalizar_(f.nome)) && Math.abs(f.venc - d.data) <= 20 * 24 * 3600 * 1000);
+  if (fx) {
+    fx.usada = true;
+    ctx.fixasMarcar.push({ linha: fx.linha, id: a.linha[0], data: d.data, valor: condo, entrada: false });
+  }
+}
+
+/** Valor do gás: o da conta fixa "Conta de gás" pendente; se não houver, o valor previsto em Contas fixas. */
+function valorGas_(ctx) {
+  const ehGas = nome => /^conta de gas$/.test(normalizar_(nome));
+  const p = (ctx.fixasPendentes || []).find(f => !f.usada && ehGas(f.nome));
+  if (p) return p.centavos / 100;
+  if (typeof lerFixas_ !== 'function') return 0;
+  const f = lerFixas_().find(x => x.ativa && ehGas(x.nome));
+  return f && f.valor ? f.valor : 0;
 }
 
 /**

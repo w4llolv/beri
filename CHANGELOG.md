@@ -1,7 +1,8 @@
 # Versões
 
 ## Automacao.gs (entra na próxima versão)
-- Novas regras de categoria aprendidas nos extratos de dezembro: almoço do trabalho (JMRC/July), posto Verona, cinema, estacionamento Aliansce, depósito de material. Só `Automacao.gs` mudou.
+- Novas regras de categoria aprendidas nos extratos de dezembro: almoço do trabalho (JMRC/July), posto Verona, cinema, estacionamento Aliansce, depósito de material, barbearia (categoria nova "Cuidado pessoal").
+- Boleto do condomínio no extrato Nubank vira duas linhas: gás (valor de Contas fixas) e condomínio (total menos o gás), marcando as duas contas fixas. Só `Automacao.gs` mudou.
 
 ## Apps Script 2.6.0 (17/12/2026)
 - Contas fixas: Tipo "Reserva" (valor separado por mês para gasto variável) e coluna L "Palavras da reserva". Início mostra "Reservas do mês" com quanto já foi gasto.
