@@ -1,5 +1,10 @@
 # Versões
 
+## Apps Script 1.3.0 (17/12/2026)
+- Importação única da planilha antiga (contas fixas, pré-pagos, saldos guardados) pelo menu Berry. O arquivo `Importacao.gs` tem dados pessoais e por isso fica só no zip, fora do GitHub.
+- Nova aba Patrimônio (saldo guardado por mês) e card "Dinheiro guardado" na tela Mês.
+- Categoria nova: Esportes.
+
 ## Apps Script 1.2.0 / casca 1.1.0 (17/12/2026)
 - Nome do app passa a ser Berry (era Tesouro). Novo ícone.
 - O link da casca muda para https://w4llolv.github.io/berry/ depois que o repositório for renomeado para `berry`.

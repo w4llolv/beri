@@ -4,7 +4,7 @@
  * (Extensões > Apps Script). Veja LEIA-ME.md para instalar.
  */
 
-const VERSAO = '1.2.0';
+const VERSAO = '1.3.0';
 // Planilha "Finanças - núcleo (2027)". Usada se o script não estiver dentro da planilha.
 const PLANILHA_ID = '1nklwec4y6T5zAqLTDXaH2NaBAvOel9sDr7cS9Qva_hU';
 
@@ -38,6 +38,7 @@ function onOpen() {
     .addItem('Gerar status do mês atual', 'gerarStatusMesAtual')
     .addItem('Gerar status do próximo mês', 'gerarStatusProximoMes')
     .addSeparator()
+    .addItem('Importar dados da planilha antiga', 'importarDadosAntigos')
     .addItem('Ligar geração automática (dia 1 de cada mês)', 'instalarGatilhos')
     .addToUi();
 }

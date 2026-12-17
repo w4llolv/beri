@@ -195,9 +195,15 @@
           <div class="kv"><span>De outras pessoas</span><b>${brl(r.comprometidoTerceiros)}</b></div>
           ${fut.map(([m,v]) => `<div class="kv"><span style="color:#6b7280">${m}</span><span>${brl(v)}</span></div>`).join('')}
         </div>
+        <div id="cardGuardado"></div>
         <div class="card"><h3>Últimos lançamentos</h3>
           ${r.ultimos.map(u => `<div class="item"><div>${u.desc||'(sem descrição)'} ${u.parcela?'· '+u.parcela:''}<small>${u.data} · ${u.conta}${u.dono!=='Wallace'?' · '+u.dono:''} · paga ${u.paga}</small></div><b>${u.tipo==='Despesa'?'':'+'}${brl(u.valor)}</b></div>`).join('') || '<div class="hint">Nenhum.</div>'}
         </div>`;
+      google.script.run.withSuccessHandler(p => {
+        if (!p) return;
+        $('cardGuardado').innerHTML = `<div class="card"><h3>Dinheiro guardado (meu): ${brl(p.totalMeu)}</h3>
+          ${p.itens.map(i => `<div class="kv"><span>${i.onde}${i.dono!=='Wallace'?' · '+i.dono:''} <small style="color:#9ca3af">${i.mes}</small></span><b>${brl(i.saldo)}</b></div>`).join('')}</div>`;
+      }).getPatrimonio(mAno, mMes);
     }).withFailureHandler(falha($('resumo'))).getResumo(mAno, mMes);
   }
 
