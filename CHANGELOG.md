@@ -1,5 +1,13 @@
 # Versões
 
+## Apps Script 2.0.0 / casca 1.2.0 (17/12/2026)
+- Nome completo Berry Finanças (abreviado Berry) e ícone novo: uma fruta berry roxa (o anterior lembrava Bitcoin).
+- Tela refeita no padrão do Pit Stop e do Dragão Guerreiro: tema escuro, fonte Inter, ícones Lucide, mobile first.
+- Tela de abertura animada (barquinho no mar) com frases enquanto os dados carregam.
+- Barra inferior com botão + : Início, Extrato, Contas e Análise. Troca de mês no topo.
+- Lançamento em folha deslizante, mostrando em que fatura a compra cai. Botão "Paguei" sem pop-up.
+- Código dividido em Index, Styles, Icones e Scripts (como no Pit Stop).
+
 ## Apps Script 1.4.0 (17/12/2026)
 - Menu Berry > Registrar compras da amiga do PicPay: lança as compras parceladas antigas e os reembolsos já recebidos (fica no arquivo de importação, só no zip).
 

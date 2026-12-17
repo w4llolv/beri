@@ -1,4 +1,4 @@
-# Berry
+# Berry Finanças
 
 App pessoal de finanças. Casca (PWA) publicada no GitHub Pages:
 https://w4llolv.github.io/berry/

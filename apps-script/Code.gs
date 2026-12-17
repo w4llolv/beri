@@ -1,10 +1,10 @@
 /**
- * Berry - app de finanças (núcleo)
+ * Berry Finanças (Berry) - app de finanças (núcleo)
  * Cole este arquivo no Apps Script da planilha "Finanças - núcleo (2027)"
  * (Extensões > Apps Script). Veja LEIA-ME.md para instalar.
  */
 
-const VERSAO = '1.4.0';
+const VERSAO = '2.0.0';
 // Planilha "Finanças - núcleo (2027)". Usada se o script não estiver dentro da planilha.
 const PLANILHA_ID = '1nklwec4y6T5zAqLTDXaH2NaBAvOel9sDr7cS9Qva_hU';
 
@@ -25,12 +25,20 @@ const DONO_PADRAO = 'Wallace';
 function doGet(e) {
   // Teste rápido da implantação: abra o link /exec?teste=1
   if (e && e.parameter && e.parameter.teste) {
-    return ContentService.createTextOutput('Berry OK - versão ' + VERSAO + ' - planilha: ' + ss_().getName());
+    return ContentService.createTextOutput('Berry Finanças OK - versão ' + VERSAO + ' - planilha: ' + ss_().getName());
   }
-  return HtmlService.createHtmlOutputFromFile('Index')
-    .setTitle('Berry')
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1')
+  const t = HtmlService.createTemplateFromFile('Index');
+  t.versao = VERSAO;
+  return t.evaluate()
+    .setTitle('Berry Finanças')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover')
+    .setFaviconUrl('https://w4llolv.github.io/berry/icons/icon-192.png')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+/** Inclui Styles.html, Icones.html e Scripts.html dentro do Index. */
+function include(nome) {
+  return HtmlService.createHtmlOutputFromFile(nome).getContent();
 }
 
 function onOpen() {
@@ -95,7 +103,7 @@ function getConfig() {
   const sh = aba_(ABA.CONTAS);
   const v = sh.getRange(2, 1, Math.max(sh.getLastRow() - 1, 1), 6).getValues();
   const contas = v.filter(r => r[0] && r[0] !== '' && String(r[5]) !== 'Não' && r[2])
-    .map(r => ({ nome: r[0], tipo: r[2] }));
+    .map(r => ({ nome: r[0], tipo: r[2], fech: Number(r[3]) || 0, venc: Number(r[4]) || 0 }));
   return {
     contas: contas,
     tipos: lista_('Tipo'),
@@ -303,6 +311,35 @@ function getResumo(ano, mes) {
     paga: r[17] instanceof Date ? fmt_(r[17], 'dd/MM/yy') : '',
   }));
   return out;
+}
+
+/* ---------------- Carga da tela (uma chamada só) ---------------- */
+
+/** Tudo o que a tela precisa para um mês: usada na abertura e ao trocar de mês. */
+function getTudo(ano, mes, comConfig) {
+  const out = {
+    resumo: getResumo(ano, mes),
+    status: getStatusMes(ano, mes),
+    lancamentos: getLancamentosMes(ano, mes),
+    patrimonio: typeof getPatrimonio === 'function' ? getPatrimonio(ano, mes) : null,
+  };
+  if (comConfig) out.config = getConfig();
+  return out;
+}
+
+/** Lançamentos cujo pagamento cai no mês (extrato do mês). */
+function getLancamentosMes(ano, mes) {
+  const sh = aba_(ABA.LANC);
+  const ult = ultimaLinha_(sh, 1);
+  if (ult < 2) return [];
+  return sh.getRange(2, 1, ult - 1, 19).getValues()
+    .filter(r => r[0] && r[17] instanceof Date && r[17].getFullYear() === ano && r[17].getMonth() === mes - 1)
+    .sort((a, b) => b[17] - a[17] || b[1] - a[1])
+    .map(r => ({
+      id: r[0], compra: r[1] instanceof Date ? fmt_(r[1], 'dd/MM') : '', paga: fmt_(r[17], 'dd/MM'),
+      desc: r[2], tipo: r[3], valor: Number(r[4]) || 0, categoria: r[5], conta: r[6], forma: r[7],
+      dono: r[8], parcela: Number(r[10]) > 1 ? r[9] + '/' + r[10] : '',
+    }));
 }
 
 /* ---------------- Gatilho mensal ---------------- */
