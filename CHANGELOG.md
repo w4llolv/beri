@@ -1,5 +1,10 @@
 # Versões
 
+## Apps Script 2.1.0 / casca 1.3.0 (17/12/2026)
+- Ícone novo: fruta roxa com espirais e cabinho enrolado.
+- Abertura: barco com velas e bandeira pirata própria (berry sobre ossos cruzados), mínimo de 10 segundos.
+- Arquivos alterados: Code.gs (versão), Index.html, Icones.html, Scripts.html.
+
 ## Apps Script 2.0.0 / casca 1.2.0 (17/12/2026)
 - Nome completo Berry Finanças (abreviado Berry) e ícone novo: uma fruta berry roxa (o anterior lembrava Bitcoin).
 - Tela refeita no padrão do Pit Stop e do Dragão Guerreiro: tema escuro, fonte Inter, ícones Lucide, mobile first.

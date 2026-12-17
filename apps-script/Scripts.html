@@ -35,13 +35,14 @@
 
   /* ---------- Tela de abertura ---------- */
   const FRASES = ['Içando as velas…', 'Contando os berries…', 'Conferindo o mapa do tesouro…', 'Somando as faturas…', 'Separando o que é seu do que é dos outros…', 'Quase lá, marujo…'];
+  const SPLASH_MIN_MS = 10000; // tela de abertura fica no mínimo 10 s
   let tFrase = null, inicioSplash = Date.now();
   function iniciarSplash() {
     let i = 0;
-    tFrase = setInterval(() => { i = (i + 1) % FRASES.length; $('splashMsg').textContent = FRASES[i]; }, 1600);
+    tFrase = setInterval(() => { i = (i + 1) % FRASES.length; $('splashMsg').textContent = FRASES[i]; }, 1700);
   }
   function fecharSplash() {
-    const espera = Math.max(0, 1800 - (Date.now() - inicioSplash));
+    const espera = Math.max(0, SPLASH_MIN_MS - (Date.now() - inicioSplash));
     setTimeout(() => {
       clearInterval(tFrase);
       $('splash').classList.add('sair');

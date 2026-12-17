@@ -1,4 +1,4 @@
-# Berry Finanças - versão 2.0.0
+# Berry Finanças - versão 2.1.0
 
 ## O que vai em cada lugar
 - **Apps Script** (dentro da planilha "Finanças - núcleo (2027)"): `Code.gs`, `Importacao.gs`, `Index.html`, `Styles.html`, `Icones.html`, `Scripts.html`, `appsscript.json`. É o app de verdade.
@@ -14,7 +14,7 @@
 5. Salve (Ctrl+S).
 6. Primeira vez: **Implantar > Nova implantação > App da Web**, executar como **Eu**, acesso **Somente eu**, e autorize.
    Atualização: **Implantar > Gerenciar implantações > lápis > Versão: Nova versão > Implantar** (o link continua o mesmo).
-7. Teste: abra o link `/exec?teste=1`. Deve aparecer "Berry Finanças OK - versão 2.0.0".
+7. Teste: abra o link `/exec?teste=1`. Deve aparecer "Berry Finanças OK - versão 2.1.0".
 8. Na planilha, recarregue e use o menu **Berry > Ligar geração automática** uma vez.
 9. Uma vez só: menu **Berry > Importar dados da planilha antiga** (já feito) e **Berry > Registrar compras da amiga do PicPay** (novo na 1.4.0). Rodar de novo não duplica.
 

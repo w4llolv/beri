@@ -29,16 +29,25 @@
           <circle cx="196" cy="70" r="5.5" fill="url(#sp-berry)"><animate attributeName="cy" values="92;24" dur="3.1s" begin=".8s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;1;0" dur="3.1s" begin=".8s" repeatCount="indefinite"/></circle>
           <circle cx="160" cy="70" r="4.5" fill="url(#sp-berry)"><animate attributeName="cy" values="92;40" dur="2.2s" begin="1.4s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;1;0" dur="2.2s" begin="1.4s" repeatCount="indefinite"/></circle>
         </g>
-        <!-- barco balançando -->
+        <!-- barco balançando, com bandeira pirata própria (berry sobre ossos cruzados) -->
         <g>
           <animateTransform attributeName="transform" type="rotate" values="-4 130 96;4 130 96;-4 130 96" dur="2.4s" repeatCount="indefinite" calcMode="spline" keyTimes="0;.5;1" keySplines=".45 0 .55 1;.45 0 .55 1"/>
-          <line x1="128" y1="30" x2="128" y2="92" stroke="#e9d5ff" stroke-width="3" stroke-linecap="round"/>
-          <path d="M131 34 L131 82 L168 82 Z" fill="#f5f3ff"/>
-          <path d="M125 40 L125 82 L98 82 Z" fill="#e9d5ff" opacity=".85"/>
-          <path d="M128 30 L146 35 L128 40 Z" fill="#d946ef"/>
-          <path d="M88 90 L172 90 L160 108 L100 108 Z" fill="#4c1d95"/>
-          <path d="M88 90 L172 90 L169 95 L91 95 Z" fill="#a855f7"/>
-          <circle cx="112" cy="100" r="3" fill="#f0abfc"/><circle cx="130" cy="100" r="3" fill="#f0abfc"/><circle cx="148" cy="100" r="3" fill="#f0abfc"/>
+          <line x1="130" y1="14" x2="130" y2="94" stroke="#e9d5ff" stroke-width="3" stroke-linecap="round"/>
+          <path d="M106 30 Q 130 38 154 30 L 158 62 Q 130 70 102 62 Z" fill="#f5f3ff"/>
+          <path d="M110 68 Q 130 75 150 68 L 154 86 Q 130 92 106 86 Z" fill="#e9d5ff"/>
+          <g transform="translate(130 46)"><circle r="7" fill="#c026d3"/><path d="M-3 -7 q2 -4 6 -4" stroke="#16a34a" stroke-width="1.6" fill="none" stroke-linecap="round"/></g>
+          <!-- bandeira -->
+          <path d="M131 14 L 156 17 L 152 22 L 156 27 L 131 28 Z" fill="#14081f"/>
+          <g transform="translate(142 21)">
+            <line x1="-6" y1="-4" x2="6" y2="4" stroke="#f5f3ff" stroke-width="1.6" stroke-linecap="round"/>
+            <line x1="-6" y1="4" x2="6" y2="-4" stroke="#f5f3ff" stroke-width="1.6" stroke-linecap="round"/>
+            <circle r="3.4" fill="#d946ef"/>
+          </g>
+          <!-- casco -->
+          <path d="M78 92 Q 130 100 182 92 L 170 112 Q 130 118 90 112 Z" fill="#4c1d95"/>
+          <path d="M78 92 Q 130 100 182 92 L 180 97 Q 130 105 80 97 Z" fill="#a855f7"/>
+          <path d="M182 92 Q 196 86 198 78" stroke="#a855f7" stroke-width="4" stroke-linecap="round" fill="none"/>
+          <circle cx="106" cy="104" r="2.8" fill="#f0abfc"/><circle cx="124" cy="106" r="2.8" fill="#f0abfc"/><circle cx="142" cy="106" r="2.8" fill="#f0abfc"/><circle cx="160" cy="104" r="2.8" fill="#f0abfc"/>
         </g>
         <!-- mar -->
         <path fill="url(#sp-mar)" opacity=".9" d="M0 110 Q 32 100 65 110 T 130 110 T 195 110 T 260 110 V150 H0 Z">
