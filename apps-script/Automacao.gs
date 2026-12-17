@@ -1,0 +1,635 @@
+/**
+ * Berry Finanças - Automação (novo na 2.1.0)
+ *
+ * Lê e-mails e cria lançamentos sozinho, marcados para revisão:
+ *   1. Shell Box: "Pagamento feito com sucesso" (abastecimento). Também vai para o Pit Stop.
+ *   2. Nubank: extrato da conta (CSV anexo) e fatura do cartão (CSV anexo), quando você pede pelo app.
+ *   3. Notificações do celular: e-mails com "[Berry]" no assunto, enviados por um app de
+ *      automação do Android (MacroDroid) a cada notificação de compra/Pix dos bancos.
+ * E manda para o Pit Stop os gastos de Combustível, Manutenção carro e pedágio lançados no Berry.
+ *
+ * Regras:
+ *   - Todo lançamento automático tem ID começando com "AUTO-" e Observação começando com "[REVISAR]".
+ *   - Nada duplica: cada e-mail/linha de extrato vira uma chave única (ID). Rodar de novo não repete.
+ *   - Se já existir um lançamento parecido (mesma conta e valor, data a 1 dia), entra marcado
+ *     "[REVISAR: possível duplicado ...]" para você decidir.
+ *   - Configuração na aba "Automação" da planilha (criada sozinha).
+ *
+ * Instalar: no editor, escolha a função instalarAutomacao e clique em Executar (uma vez).
+ */
+
+const AUTO = {
+  ABA: 'Automação',
+  PIT_STOP_ID_PADRAO: '1r2lSuqpqIFoYYYtVQjjCM4EwOz0kRs9-X2iPtQxY_bw',
+  MARCA: '[REVISAR]',
+  ORIGEM_NOTIF: 'Notificação celular',
+  ORIGEM_EXTRATO: 'Extrato por e-mail',
+  ORIGEM_SHELL: 'Shellbox',
+  MINUTOS: 30,
+};
+
+// Chave (coluna A da aba Automação) -> [valor padrão, explicação]
+const AUTO_CHAVES = {
+  'Ligado': ['Sim', 'Sim ou Não. Desliga tudo sem apagar o gatilho.'],
+  'Ler e-mails desde': [null, 'Data (dd/mm/aaaa). E-mails mais antigos são ignorados. Volte a data para puxar compras antigas.'],
+  'Conta do Shell Box': ['Nubank cartão', 'Conta/cartão que paga o Shell Box (igual à aba Contas e cartões).'],
+  'Forma do Shell Box': ['Crédito', 'Crédito, Débito ou Pix.'],
+  'Meu nome nos extratos': ['', 'Parte do seu nome como aparece nos Pix entre suas contas (vira Transferência, não despesa).'],
+  'Pit Stop - planilha': [null, 'ID da planilha "App | Pit Stop". Vazio = não envia nada.'],
+  'Enviar ao Pit Stop desde': [null, 'Só envia ao Pit Stop lançamentos com data a partir desta.'],
+  'Última execução': ['', '(preenchido sozinho)'],
+  'Resultado': ['', '(preenchido sozinho)'],
+};
+
+// Palavra na descrição -> categoria. Você pode acrescentar regras na aba Automação (colunas E e F).
+const AUTO_REGRAS_PADRAO = [
+  ['shell', 'Combustível'], ['posto', 'Combustível'], ['ipiranga', 'Combustível'], ['petrobras', 'Combustível'],
+  ['auto posto', 'Combustível'], ['combustiveis', 'Combustível'],
+  ['pedagio', 'Transporte'], ['sem parar', 'Transporte'], ['conectcar', 'Transporte'], ['veloe', 'Transporte'],
+  ['uber', 'Transporte'], ['99app', 'Transporte'], ['99 ', 'Transporte'], ['estapar', 'Transporte'], ['estacionamento', 'Transporte'],
+  ['ifood', 'Alimentação fora'], ['rappi', 'Alimentação fora'], ['restaurante', 'Alimentação fora'], ['lanchonete', 'Alimentação fora'],
+  ['padaria', 'Alimentação fora'], ['burger', 'Alimentação fora'], ['mcdonalds', 'Alimentação fora'], ['pizza', 'Alimentação fora'],
+  ['mercado', 'Mercado'], ['supermercado', 'Mercado'], ['carrefour', 'Mercado'], ['assai', 'Mercado'], ['atacadao', 'Mercado'],
+  ['pao de acucar', 'Mercado'], ['extra ', 'Mercado'], ['hortifruti', 'Mercado'], ['sams club', 'Mercado'],
+  ['farmacia', 'Saúde'], ['drogasil', 'Saúde'], ['droga raia', 'Saúde'], ['drogaria', 'Saúde'], ['pague menos', 'Saúde'],
+  ['netflix', 'Assinaturas'], ['spotify', 'Assinaturas'], ['claude', 'Assinaturas'], ['anthropic', 'Assinaturas'],
+  ['uber one', 'Assinaturas'], ['youtube', 'Assinaturas'], ['google one', 'Assinaturas'], ['amazon prime', 'Assinaturas'],
+  ['enel', 'Contas de casa'], ['sabesp', 'Contas de casa'], ['comgas', 'Contas de casa'], ['naturgy', 'Contas de casa'],
+  ['vivo', 'Contas de casa'], ['claro', 'Contas de casa'], ['tim ', 'Contas de casa'], ['nucel', 'Contas de casa'],
+  ['detran', 'Manutenção carro'], ['autopecas', 'Manutenção carro'], ['oficina', 'Manutenção carro'], ['pneu', 'Manutenção carro'],
+  ['petz', 'Pets'], ['cobasi', 'Pets'], ['petshop', 'Pets'],
+  ['kabum', 'Compras'], ['mercadolivre', 'Compras'], ['mercado livre', 'Compras'], ['amazon', 'Compras'], ['shopee', 'Compras'],
+  ['magalu', 'Compras'], ['magazine luiza', 'Compras'], ['aliexpress', 'Compras'], ['shein', 'Compras'],
+  ['decathlon', 'Esportes'], ['centauro', 'Esportes'], ['ticketsports', 'Esportes'], ['smart fit', 'Esportes'],
+  ['cinema', 'Lazer e rolês'], ['ingresso', 'Lazer e rolês'], ['bar ', 'Lazer e rolês'],
+];
+
+/* ================= Instalação e gatilho ================= */
+
+/** Rode uma vez pelo editor (ou pelo menu Berry, quando existir). */
+function instalarAutomacao() {
+  prepararAbaAutomacao_();
+  garantirContaNubank_();
+  garantirOrigem_(AUTO.ORIGEM_NOTIF);
+  ScriptApp.getProjectTriggers()
+    .filter(t => t.getHandlerFunction() === 'automacaoRodar')
+    .forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('automacaoRodar').timeBased().everyMinutes(AUTO.MINUTOS).create();
+  const r = automacaoRodarAgora();
+  const msg = 'Automação ligada: roda a cada ' + AUTO.MINUTOS + ' min.\n' + r;
+  try { SpreadsheetApp.getUi().alert(msg); } catch (e) {}
+  return msg;
+}
+
+function desligarAutomacao() {
+  ScriptApp.getProjectTriggers()
+    .filter(t => t.getHandlerFunction() === 'automacaoRodar')
+    .forEach(t => ScriptApp.deleteTrigger(t));
+  return 'Automação desligada.';
+}
+
+/** Chamado pelo gatilho. */
+function automacaoRodar() { automacaoRodarAgora(); }
+
+function automacaoRodarAgora() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) return 'Já está rodando.';
+  const res = { criados: 0, duplicadosSuspeitos: 0, pitStop: 0, erros: [] };
+  try {
+    const cfg = lerConfigAuto_();
+    if (String(cfg['Ligado']).toLowerCase() !== 'sim') return 'Desligado na aba Automação.';
+    const ctx = contextoLancamentos_(cfg);
+    const novos = [];
+    [lerShellBox_, lerNubankCsv_, lerNotificacoes_].forEach(fn => {
+      try { fn(cfg, ctx, novos); } catch (e) { res.erros.push(fn.name + ': ' + e.message); }
+    });
+    if (novos.length) {
+      gravarLinhas_(novos.map(n => n.linha));
+      res.criados = novos.length;
+      res.duplicadosSuspeitos = novos.filter(n => n.suspeito).length;
+    }
+    try { res.pitStop = sincronizarPitStop_(cfg, novos); } catch (e) { res.erros.push('Pit Stop: ' + e.message); }
+  } finally {
+    const txt = res.criados + ' novo(s), ' + res.duplicadosSuspeitos + ' possível(is) duplicado(s), ' +
+      res.pitStop + ' enviado(s) ao Pit Stop' + (res.erros.length ? '. ERROS: ' + res.erros.join(' | ') : '');
+    try { gravarConfigAuto_({ 'Última execução': new Date(), 'Resultado': txt }); } catch (e) {}
+    lock.releaseLock();
+    res.txt = txt;
+  }
+  return res.txt;
+}
+
+/* ================= Aba de configuração ================= */
+
+function prepararAbaAutomacao_() {
+  const ss = ss_();
+  let sh = ss.getSheetByName(AUTO.ABA);
+  if (!sh) {
+    sh = ss.insertSheet(AUTO.ABA);
+    sh.getRange(1, 1, 1, 6).setValues([['Configuração', 'Valor', 'Explicação', '', 'Palavra na descrição', 'Categoria']])
+      .setFontWeight('bold');
+    sh.setFrozenRows(1);
+    sh.setColumnWidth(1, 190); sh.setColumnWidth(2, 260); sh.setColumnWidth(3, 420);
+    sh.setColumnWidth(5, 190); sh.setColumnWidth(6, 170);
+    sh.getRange('E2').setNote('Regras suas (têm prioridade sobre as do código). Ex.: "academia" -> Esportes. ' +
+      'Sem acento e minúsculas. O Berry também aprende com as categorias que você já usou.');
+  }
+  const atuais = sh.getRange(1, 1, Math.max(sh.getLastRow(), 1), 1).getValues().map(r => r[0]);
+  const hoje = new Date(); hoje.setHours(12, 0, 0, 0);
+  const padroes = {
+    'Ler e-mails desde': hoje,
+    'Pit Stop - planilha': AUTO.PIT_STOP_ID_PADRAO,
+    'Enviar ao Pit Stop desde': hoje,
+    'Meu nome nos extratos': String(DONO_PADRAO).toUpperCase(),
+  };
+  Object.keys(AUTO_CHAVES).forEach(k => {
+    if (atuais.indexOf(k) >= 0) return;
+    const v = padroes.hasOwnProperty(k) ? padroes[k] : AUTO_CHAVES[k][0];
+    sh.appendRow([k, v, AUTO_CHAVES[k][1]]);
+  });
+  ['Ler e-mails desde', 'Enviar ao Pit Stop desde', 'Última execução'].forEach(k => {
+    const i = sh.getRange(1, 1, sh.getLastRow(), 1).getValues().findIndex(r => r[0] === k);
+    if (i >= 0) sh.getRange(i + 1, 2).setNumberFormat(k === 'Última execução' ? 'dd/MM/yyyy HH:mm' : 'dd/MM/yyyy');
+  });
+  return sh;
+}
+
+function lerConfigAuto_() {
+  const sh = ss_().getSheetByName(AUTO.ABA) || prepararAbaAutomacao_();
+  const n = Math.max(sh.getLastRow() - 1, 1);
+  const v = sh.getRange(2, 1, n, 6).getValues();
+  const cfg = {};
+  Object.keys(AUTO_CHAVES).forEach(k => { cfg[k] = AUTO_CHAVES[k][0]; });
+  const regras = [];
+  v.forEach(r => {
+    if (r[0] !== '' && AUTO_CHAVES.hasOwnProperty(r[0])) cfg[r[0]] = r[1];
+    if (r[4] !== '' && r[5] !== '') regras.push([normalizar_(r[4]), String(r[5])]);
+  });
+  cfg.regras = regras.concat(AUTO_REGRAS_PADRAO.map(x => [normalizar_(x[0]), x[1]]));
+  cfg.desde = cfg['Ler e-mails desde'] instanceof Date ? cfg['Ler e-mails desde'] : new Date();
+  cfg.nome = normalizar_(cfg['Meu nome nos extratos'] || DONO_PADRAO);
+  return cfg;
+}
+
+function gravarConfigAuto_(pares) {
+  const sh = ss_().getSheetByName(AUTO.ABA);
+  if (!sh) return;
+  const col = sh.getRange(1, 1, sh.getLastRow(), 1).getValues().map(r => r[0]);
+  Object.keys(pares).forEach(k => {
+    const i = col.indexOf(k);
+    if (i >= 0) sh.getRange(i + 1, 2).setValue(pares[k]);
+  });
+}
+
+/** A conta do Nubank (débito/Pix) não estava cadastrada; cria se faltar. */
+function garantirContaNubank_() {
+  const sh = aba_(ABA.CONTAS);
+  const v = sh.getRange(1, 1, sh.getMaxRows(), 1).getValues().map(r => r[0]);
+  if (v.indexOf('Nubank conta') >= 0) return;
+  let linha = v.findIndex((x, i) => i > 0 && x === '');
+  linha = linha < 0 ? v.length + 1 : linha + 1;
+  sh.getRange(linha, 1, 1, 6).setValues([['Nubank conta', 'Nubank', 'Conta corrente', '', '', 'Sim']]);
+}
+
+function garantirOrigem_(nome) {
+  const sh = aba_(ABA.LISTAS);
+  const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  const c = head.indexOf('Origem') + 1;
+  if (!c) return;
+  const vals = sh.getRange(2, c, sh.getMaxRows() - 1, 1).getValues().map(r => r[0]);
+  if (vals.indexOf(nome) >= 0) return;
+  const i = vals.findIndex(x => x === '');
+  sh.getRange((i < 0 ? vals.length : i) + 2, c).setValue(nome);
+}
+
+/* ================= Contexto: o que já existe ================= */
+
+function contextoLancamentos_(cfg) {
+  const sh = aba_(ABA.LANC);
+  const ult = ultimaLinha_(sh, 1);
+  const ctx = { ids: new Set(), porContaValor: {}, aprendidas: {} };
+  if (ult >= 2) {
+    sh.getRange(2, 1, ult - 1, 15).getValues().forEach(r => {
+      if (!r[0]) return;
+      ctx.ids.add(String(r[0]));
+      const k = r[6] + '|' + centavos_(r[4]);
+      (ctx.porContaValor[k] = ctx.porContaValor[k] || []).push({ id: String(r[0]), data: r[1] });
+      // Aprende: categoria de lançamentos já revisados ou manuais
+      if (r[5] && String(r[14]).indexOf('[REVISAR') !== 0) ctx.aprendidas[chaveDesc_(r[2])] = r[5];
+    });
+  }
+  JSON.parse(PropertiesService.getScriptProperties().getProperty('AUTO_DESCARTADOS') || '[]')
+    .forEach(id => ctx.ids.add(id));
+  return ctx;
+}
+
+/**
+ * Monta a linha (A..O) de um lançamento automático, sem duplicar.
+ * d = {chave, data(Date), descricao, tipo, valor, categoria, conta, forma, parcela, parcelas, origem, obs}
+ */
+function novoAuto_(cfg, ctx, novos, d) {
+  const id = 'AUTO-' + d.chave;
+  if (ctx.ids.has(id)) return null;
+  ctx.ids.add(id);
+  const valor = Math.round(Math.abs(Number(d.valor)) * 100) / 100;
+  if (!valor) return null;
+  const k = d.conta + '|' + centavos_(valor);
+  const parecido = (ctx.porContaValor[k] || []).find(x =>
+    x.data instanceof Date && Math.abs(x.data - d.data) <= 36 * 3600 * 1000);
+  (ctx.porContaValor[k] = ctx.porContaValor[k] || []).push({ id: id, data: d.data });
+  const marca = parecido ? '[REVISAR: possível duplicado de ' + parecido.id + ']' : AUTO.MARCA;
+  const categoria = d.categoria || categorizar_(cfg, ctx, d.descricao, d.tipo);
+  const linha = [
+    id, d.data, d.descricao, d.tipo || 'Despesa', valor, categoria, d.conta, d.forma || '',
+    d.dono || DONO_PADRAO, d.parcela || 1, d.parcelas || 1, d.grupo || '', d.origem, '',
+    (marca + ' ' + (d.obs || '')).trim().slice(0, 450),
+  ];
+  const n = { linha: linha, suspeito: !!parecido, extra: d.extra || null };
+  novos.push(n);
+  return n;
+}
+
+function categorizar_(cfg, ctx, desc, tipo) {
+  if (tipo === 'Transferência') return 'Outros';
+  if (tipo === 'Receita') return 'Outras receitas';
+  const aprendida = ctx.aprendidas[chaveDesc_(desc)];
+  if (aprendida) return aprendida;
+  const t = ' ' + normalizar_(desc) + ' ';
+  const r = cfg.regras.find(x => x[0] && t.indexOf(x[0]) >= 0);
+  return r ? r[1] : 'Outros';
+}
+
+/* ================= 1. Shell Box ================= */
+
+function lerShellBox_(cfg, ctx, novos) {
+  const q = 'from:(e.shell.com.br) subject:"Pagamento feito com sucesso" after:' + seg_(cfg.desde);
+  buscarMensagens_(q).forEach(m => {
+    const p = parseShellBox_(textoDe_(m));
+    if (!p) return;
+    novoAuto_(cfg, ctx, novos, {
+      chave: 'SB-' + p.id, data: p.data || m.getDate(),
+      descricao: 'Shell Box - ' + p.combustivel, tipo: 'Despesa', valor: p.valor,
+      categoria: 'Combustível', conta: cfg['Conta do Shell Box'], forma: cfg['Forma do Shell Box'],
+      origem: AUTO.ORIGEM_SHELL,
+      obs: 'Shell Box: ' + p.combustivel + ', ' + String(p.litros).replace('.', ',') + ' L, ' + p.posto + ' (ID ' + p.id + ')',
+      extra: { tipo: 'abastecimento', idExterno: 'shellbox:' + p.id, litros: p.litros, posto: p.posto, combustivel: p.combustivel },
+    });
+  });
+}
+
+/** Lê o texto do e-mail "Pagamento feito com sucesso" do Shell Box. */
+function parseShellBox_(t) {
+  const id = (t.match(/ID da Transa\S*o:?\s*(\d+)/i) || [])[1];
+  if (!id) return null;
+  const valor = numBR_((t.match(/Valor final pago:?\s*R\$\s*([\d.,]+)/i) ||
+    t.match(/Valor total do abastecimento:?\s*R\$\s*([\d.,]+)/i) || [])[1]);
+  const dh = t.match(/(\d{2})\/(\d{2})\/(\d{4})\s*(?:às)?\s*(\d{2}):(\d{2})/);
+  return {
+    id: id,
+    valor: valor,
+    data: dh ? new Date(+dh[3], +dh[2] - 1, +dh[1], 12) : null,
+    combustivel: limpar_((t.match(/Combust\S*vel:?\s*([^\n|]+)/i) || [])[1]) || 'Combustível',
+    litros: numBR_((t.match(/Litros abastecidos:?\s*([\d.,]+)/i) || [])[1]),
+    posto: limpar_((t.match(/Posto:?\s*([^\n|]+?)(?:\s*CNPJ|\n|\||$)/i) || [])[1]),
+  };
+}
+
+/* ================= 2. Nubank (CSV anexo) ================= */
+
+function lerNubankCsv_(cfg, ctx, novos) {
+  const q = 'from:(nubank.com.br) has:attachment filename:csv after:' + seg_(cfg.desde);
+  buscarMensagens_(q).forEach(m => {
+    m.getAttachments().forEach(a => {
+      if (!/\.csv$/i.test(a.getName())) return;
+      const txt = a.getDataAsString('UTF-8').replace(/^\uFEFF/, '');
+      parseNubankCsv_(txt, cfg).forEach(d => novoAuto_(cfg, ctx, novos, d));
+    });
+  });
+}
+
+/**
+ * Dois formatos:
+ *  - Conta: "Data,Valor,Identificador,Descrição" (dd/MM/yyyy, valor com sinal: negativo = saiu)
+ *  - Fatura do cartão: "date,title,amount" (yyyy-MM-dd, positivo = compra)
+ */
+function parseNubankCsv_(txt, cfg) {
+  const linhas = Utilities.parseCsv(txt);
+  if (!linhas.length) return [];
+  const h = linhas[0].map(x => normalizar_(x));
+  const out = [];
+  if (h[0] === 'data' && h[2] === 'identificador') {
+    linhas.slice(1).forEach(r => {
+      if (r.length < 4 || !r[2]) return;
+      const v = Number(r[1]);
+      const p = r[0].split('/').map(Number);
+      const c = classificarNubankConta_(r[3], v, cfg);
+      if (!c) return;
+      out.push(Object.assign({
+        chave: 'NU-' + r[2], data: new Date(p[2], p[1] - 1, p[0], 12), valor: Math.abs(v),
+        conta: 'Nubank conta', origem: AUTO.ORIGEM_EXTRATO, obs: 'Nubank conta: ' + r[3],
+        extra: { idExterno: 'nu:' + r[2] },
+      }, c));
+    });
+  } else if (h[0] === 'date' && h[1] === 'title') {
+    const vistos = {};
+    linhas.slice(1).forEach(r => {
+      if (r.length < 3 || !r[0]) return;
+      const v = Number(r[2]);
+      if (!(v > 0)) return; // pagamentos e estornos ficam de fora
+      const base = r[0] + '|' + r[1] + '|' + r[2];
+      vistos[base] = (vistos[base] || 0) + 1;
+      const parc = String(r[1]).match(/Parcela\s*(\d+)\s*\/\s*(\d+)/i);
+      out.push({
+        chave: 'NUC-' + hash_(base + '|' + vistos[base]), data: parseData_(r[0]), valor: v,
+        descricao: limpar_(String(r[1]).replace(/\s*-\s*Parcela.*$/i, '')), tipo: 'Despesa',
+        conta: 'Nubank cartão', forma: 'Crédito', origem: AUTO.ORIGEM_EXTRATO,
+        parcela: parc ? +parc[1] : 1, parcelas: parc ? +parc[2] : 1,
+        obs: 'Fatura Nubank: ' + r[1],
+      });
+    });
+  }
+  return out;
+}
+
+/** Devolve {descricao, tipo, forma} ou null para ignorar. */
+function classificarNubankConta_(desc, valor, cfg) {
+  const d = String(desc);
+  const n = normalizar_(d);
+  const partes = d.split(' - ');
+  const quem = limpar_(partes[1] || '');
+  const meu = cfg.nome && normalizar_(quem).indexOf(cfg.nome) >= 0;
+  let forma = /pix/.test(n) ? 'Pix' : /debito/.test(n) ? 'Débito' : /boleto/.test(n) ? 'Boleto' : 'Transferência';
+  if (/pagamento de fatura/.test(n)) return { descricao: 'Pagamento fatura Nubank', tipo: 'Transferência', forma: 'Transferência' };
+  if (/aplicacao|resgate|rdb|caixinha|guardad/.test(n))
+    return { descricao: limpar_(partes[0]), tipo: 'Transferência', forma: 'Transferência' };
+  if (meu) return { descricao: (valor > 0 ? 'Recebido de ' : 'Enviado para ') + 'minha conta' + (partes[3] ? ' ' + limpar_(partes[3].split('(')[0]) : ''),
+    tipo: 'Transferência', forma: forma };
+  if (valor > 0) return { descricao: (forma === 'Pix' ? 'Pix de ' : '') + (quem || limpar_(partes[0])), tipo: 'Receita', forma: forma };
+  return { descricao: (forma === 'Pix' ? 'Pix - ' : '') + (quem || limpar_(partes[0])), tipo: 'Despesa', forma: forma };
+}
+
+/* ================= 3. Notificações do celular ([Berry]) ================= */
+
+function lerNotificacoes_(cfg, ctx, novos) {
+  const q = 'subject:"[Berry]" after:' + seg_(cfg.desde);
+  buscarMensagens_(q).forEach(m => {
+    const d = parseNotificacao_(textoDe_(m), m.getDate());
+    if (!d) return;
+    const base = 'NT-' + hash_(m.getId());
+    d.origem = AUTO.ORIGEM_NOTIF;
+    const n = d.parcelas || 1;
+    if (n === 1) { d.chave = base; novoAuto_(cfg, ctx, novos, d); return; }
+    // Parcelado: uma linha por parcela, mesmo Grupo (igual ao lançamento manual)
+    dividirParcelas(d.valor, n).forEach((v, i) => novoAuto_(cfg, ctx, novos, Object.assign({}, d, {
+      chave: base + '-' + (i + 1), valor: v, parcela: i + 1, parcelas: n, grupo: 'G' + base,
+    })));
+  });
+}
+
+/**
+ * Texto esperado (o MacroDroid monta): linhas "app: ...", "titulo: ...", "texto: ...".
+ * Funciona também se vier só o texto da notificação.
+ */
+function parseNotificacao_(t, quando) {
+  const campo = nome => limpar_((String(t).match(new RegExp('^\\s*' + nome + '\\s*[:=]\\s*(.+)$', 'im')) || [])[1]);
+  const app = campo('app') || '';
+  const titulo = campo('titulo') || campo('título') || '';
+  const texto = campo('texto') || String(t);
+  const tudo = titulo + ' ' + texto;
+  const n = normalizar_(tudo);
+  if (/recusad|negad|nao aprovad|nao autorizad|estorn|cancelad|fatura (fechou|fechada|disponivel)|limite|codigo|token|senha/.test(n)) return null;
+  const mv = tudo.match(/R\$\s*([\d.]+,\d{2})/);
+  if (!mv) return null;
+  const valor = numBR_(mv[1]);
+  const banco = /nubank|\bnu\b/.test(normalizar_(app)) ? 'Nubank' : /itau/.test(normalizar_(app)) ? 'Itaú'
+    : /picpay/.test(normalizar_(app)) ? 'PicPay' : /caixa/.test(normalizar_(app)) ? 'Caixa'
+    : /nubank/.test(n) ? 'Nubank' : /itau/.test(n) ? 'Itaú' : /picpay/.test(n) ? 'PicPay' : /caixa/.test(n) ? 'Caixa' : '';
+  if (!banco) return null;
+  const pix = /\bpix\b/.test(n);
+  const recebido = /recebe|caiu na sua conta|entrou/.test(n);
+  const debito = /debito/.test(n);
+  const credito = !pix && !debito && /compra|credito|cartao/.test(n);
+  const conta = banco + (credito ? ' cartão' : ' conta');
+  const parc = tudo.match(/em\s*(\d{1,2})\s*x/i);
+  let quem = (tudo.match(/\b(?:em|no|na)\s+([A-Z0-9*][^\n,;]*?)(?:\s+(?:no|na|com|para|foi|às|as|dia)\b|[,;.]\s|$)/) || [])[1] ||
+    (tudo.match(/\b(?:para|de)\s+([A-ZÀ-Ú][^\n,;]*?)(?:\s+(?:foi|às|as|no|na|com)\b|[,;.]\s|$)/) || [])[1] || titulo || 'Compra';
+  quem = limpar_(quem.replace(/R\$\s*[\d.,]+/g, '')).replace(/[.,;:!]+$/, '').slice(0, 60) || 'Compra';
+  return {
+    data: (function (d) { const x = new Date(d); x.setHours(12, 0, 0, 0); return x; })(quando || new Date()),
+    descricao: (pix ? (recebido ? 'Pix de ' : 'Pix - ') : '') + quem,
+    tipo: recebido ? 'Receita' : 'Despesa',
+    valor: valor,
+    conta: conta,
+    forma: pix ? 'Pix' : debito ? 'Débito' : recebido ? 'Transferência' : 'Crédito',
+    parcelas: parc ? +parc[1] : 1,
+    obs: (app ? app + ': ' : '') + limpar_(tudo).slice(0, 300),
+  };
+}
+
+/* ================= Pit Stop ================= */
+
+/**
+ * Envia ao Pit Stop: Combustível -> Abastecimentos; Manutenção carro e pedágio -> Gastos.
+ * Só lançamentos revisados (sem [REVISAR]), exceto Shell Box, que já vem certo.
+ * Não duplica: confere o id_externo (shellbox:..., nu:..., berry:...).
+ */
+function sincronizarPitStop_(cfg, novos) {
+  const id = String(cfg['Pit Stop - planilha'] || '').trim();
+  if (!id) return 0;
+  const desde = cfg['Enviar ao Pit Stop desde'] instanceof Date ? cfg['Enviar ao Pit Stop desde'] : new Date();
+  desde.setHours(0, 0, 0, 0);
+  const ps = SpreadsheetApp.openById(id);
+  const ab = ps.getSheetByName('Abastecimentos');
+  const ga = ps.getSheetByName('Gastos');
+  if (!ab || !ga) throw new Error('Abas Abastecimentos/Gastos não encontradas no Pit Stop.');
+  const colAb = cabecalho_(ab), colGa = cabecalho_(ga);
+  const extAb = new Set(valoresColuna_(ab, colAb['id_externo']).map(String));
+  const extGa = new Set(valoresColuna_(ga, colGa['id_externo']).map(String));
+  const extras = {};
+  (novos || []).forEach(n => { if (n.extra) extras[n.linha[0]] = n.extra; });
+
+  const sh = aba_(ABA.LANC);
+  const ult = ultimaLinha_(sh, 1);
+  if (ult < 2) return 0;
+  const linhas = sh.getRange(2, 1, ult - 1, 15).getValues();
+  const totalGrupo = {};
+  linhas.forEach(r => { if (r[11]) totalGrupo[r[11]] = (totalGrupo[r[11]] || 0) + (Number(r[4]) || 0); });
+
+  const novosAb = [], novosGa = [];
+  let proxA = proximoNumero_(valoresColuna_(ab, colAb['id']), 'A');
+  linhas.forEach(r => {
+    const [lid, data, desc, tipo, valor, cat, conta, , , parcela] = r;
+    if (!lid || tipo !== 'Despesa' || !(data instanceof Date) || data < desde) return;
+    if (Number(parcela) > 1) return; // parcelado vai uma vez só, com o total
+    const sbox = String(lid).indexOf('AUTO-SB-') === 0;
+    if (String(r[14]).indexOf('[REVISAR') === 0 && !sbox) return;
+    const pedagio = /pedagio|sem parar|conectcar|veloe/.test(normalizar_(desc));
+    const destino = cat === 'Combustível' ? 'ab' : (cat === 'Manutenção carro' || pedagio) ? 'ga' : '';
+    if (!destino) return;
+    const ext = extras[lid] && extras[lid].idExterno ? extras[lid].idExterno
+      : sbox ? 'shellbox:' + String(lid).slice(8)
+      : String(lid).indexOf('AUTO-NU-') === 0 ? 'nu:' + String(lid).slice(8)
+      : 'berry:' + lid;
+    const total = r[11] ? totalGrupo[r[11]] : Number(valor);
+    if (destino === 'ab') {
+      if (extAb.has(ext)) return;
+      extAb.add(ext);
+      const ex = extras[lid] || extrairShellDaObs_(r[14]);
+      const litros = ex.litros || '';
+      const lin = {};
+      lin['id'] = 'A' + String(proxA++).padStart(2, '0');
+      lin['data'] = data; lin['litros'] = litros;
+      lin['preco_litro'] = litros ? Math.round(total / litros * 100) / 100 : '';
+      lin['total'] = total; lin['posto'] = ex.posto || desc; lin['tanque_cheio'] = 'N';
+      lin['obs'] = 'Enviado pelo Berry'; lin['combustivel'] = ex.combustivel || '';
+      lin['origem'] = sbox ? 'shellbox' : 'berry'; lin['id_externo'] = ext;
+      novosAb.push(montarLinha_(colAb, lin));
+    } else {
+      if (extGa.has(ext)) return;
+      extGa.add(ext);
+      const lin = {};
+      lin['data'] = data; lin['descricao'] = desc; lin['valor'] = total;
+      lin['categoria'] = pedagio ? 'pedagio' : 'manutencao';
+      lin['origem'] = 'berry - ' + conta; lin['id_externo'] = ext; lin['conta'] = 'S';
+      lin['obs'] = 'Enviado pelo Berry' + (pedagio ? '' : '. Cadastre o serviço (km, oficina) no Pit Stop.');
+      novosGa.push(montarLinha_(colGa, lin));
+    }
+  });
+  if (novosAb.length) ab.getRange(ultimaLinha_(ab, 1) + 1, 1, novosAb.length, novosAb[0].length).setValues(novosAb);
+  if (novosGa.length) ga.getRange(ultimaLinha_(ga, 1) + 1, 1, novosGa.length, novosGa[0].length).setValues(novosGa);
+  return novosAb.length + novosGa.length;
+}
+
+function extrairShellDaObs_(obs) {
+  const o = String(obs || '');
+  const m = o.match(/Shell Box:\s*([^,]+),\s*([\d.,]+)\s*L,\s*(.+?)\s*\(ID/);
+  return m ? { combustivel: m[1], litros: numBR_(m[2]), posto: m[3] } : {};
+}
+
+function cabecalho_(sh) {
+  const h = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  const out = { _n: h.length };
+  h.forEach((x, i) => { if (x !== '') out[String(x).trim()] = i; });
+  return out;
+}
+function valoresColuna_(sh, idx) {
+  if (idx === undefined) return [];
+  const n = sh.getLastRow() - 1;
+  return n > 0 ? sh.getRange(2, idx + 1, n, 1).getValues().map(r => r[0]).filter(x => x !== '') : [];
+}
+function montarLinha_(col, obj) {
+  const r = new Array(col._n).fill('');
+  Object.keys(obj).forEach(k => { if (col[k] !== undefined) r[col[k]] = obj[k]; });
+  return r;
+}
+function proximoNumero_(ids, prefixo) {
+  let max = 0;
+  ids.forEach(x => { const m = String(x).match(new RegExp('^' + prefixo + '(\\d+)$')); if (m) max = Math.max(max, +m[1]); });
+  return max + 1;
+}
+
+/* ================= Revisão (para a tela do app) ================= */
+
+/** Lançamentos automáticos que ainda estão para revisar. */
+function getParaRevisar() {
+  const sh = aba_(ABA.LANC);
+  const ult = ultimaLinha_(sh, 1);
+  if (ult < 2) return [];
+  return sh.getRange(2, 1, ult - 1, 15).getValues()
+    .filter(r => r[0] && String(r[14]).indexOf('[REVISAR') === 0)
+    .map(r => ({
+      id: r[0], data: r[1] instanceof Date ? fmt_(r[1], 'dd/MM/yyyy') : '', desc: r[2], tipo: r[3],
+      valor: Number(r[4]) || 0, categoria: r[5], conta: r[6], forma: r[7], dono: r[8],
+      origem: r[12], obs: r[14], duplicado: String(r[14]).indexOf('possível duplicado') >= 0,
+    }));
+}
+
+/** Confirma um automático (opcionalmente corrigindo campos) e tira a marca [REVISAR]. */
+function confirmarRevisao(id, campos) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const { sh, linha, r } = acharLinha_(id);
+    const c = campos || {};
+    if (c.descricao !== undefined) r[2] = c.descricao;
+    if (c.tipo !== undefined) r[3] = c.tipo;
+    if (c.valor !== undefined && c.valor !== '') r[4] = Number(c.valor);
+    if (c.categoria !== undefined) r[5] = c.categoria;
+    if (c.conta !== undefined) r[6] = c.conta;
+    if (c.forma !== undefined) r[7] = c.forma;
+    if (c.dono !== undefined) r[8] = c.dono;
+    r[14] = String(r[14]).replace(/^\[REVISAR[^\]]*\]\s*/, '');
+    sh.getRange(linha, 1, 1, 15).setValues([r]);
+    return { ok: true };
+  } finally { lock.releaseLock(); }
+}
+
+/** Confirma todos de uma vez (sem mudar nada além da marca). Não mexe nos possíveis duplicados. */
+function confirmarTodosRevisao() {
+  let n = 0;
+  getParaRevisar().filter(x => !x.duplicado).forEach(x => { confirmarRevisao(x.id); n++; });
+  return { ok: true, confirmados: n };
+}
+
+/** Apaga um lançamento automático e lembra para não importar de novo. */
+function descartarAutomatico(id) {
+  if (String(id).indexOf('AUTO-') !== 0) throw new Error('Só dá para descartar lançamentos automáticos.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const { sh, linha } = acharLinha_(id);
+    sh.deleteRow(linha);
+    const props = PropertiesService.getScriptProperties();
+    const lista = JSON.parse(props.getProperty('AUTO_DESCARTADOS') || '[]');
+    lista.push(String(id));
+    props.setProperty('AUTO_DESCARTADOS', JSON.stringify(lista.slice(-800)));
+    return { ok: true };
+  } finally { lock.releaseLock(); }
+}
+
+function acharLinha_(id) {
+  const sh = aba_(ABA.LANC);
+  const ult = ultimaLinha_(sh, 1);
+  const ids = sh.getRange(2, 1, Math.max(ult - 1, 1), 1).getValues().map(r => String(r[0]));
+  const i = ids.indexOf(String(id));
+  if (i < 0) throw new Error('Lançamento não encontrado: ' + id);
+  const linha = i + 2;
+  return { sh: sh, linha: linha, r: sh.getRange(linha, 1, 1, 15).getValues()[0] };
+}
+
+/* ================= Utilidades ================= */
+
+function buscarMensagens_(q) {
+  const out = [];
+  let inicio = 0;
+  while (inicio < 500) {
+    const th = GmailApp.search(q, inicio, 100);
+    th.forEach(t => t.getMessages().forEach(m => out.push(m)));
+    if (th.length < 100) break;
+    inicio += 100;
+  }
+  return out;
+}
+function textoDe_(m) {
+  let t = m.getPlainBody() || '';
+  if (t.replace(/\s/g, '').length < 40) t = String(m.getBody()).replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
+  return t.replace(/\*/g, '').replace(/\|/g, '\n').replace(/[ \t]+/g, ' ');
+}
+function seg_(d) { return Math.floor(new Date(d).getTime() / 1000); }
+function numBR_(s) {
+  if (s === undefined || s === null || s === '') return 0;
+  s = String(s).trim();
+  if (s.indexOf(',') >= 0) s = s.replace(/\./g, '').replace(',', '.');
+  return Number(s) || 0;
+}
+function limpar_(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
+function normalizar_(s) {
+  return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function chaveDesc_(s) { return normalizar_(s).replace(/[0-9]/g, '').replace(/\s+/g, ' ').trim().slice(0, 30); }
+function hash_(s) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, String(s), Utilities.Charset.UTF_8)
+    .map(b => ('0' + (b & 255).toString(16)).slice(-2)).join('').slice(0, 16);
+}

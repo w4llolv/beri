@@ -1,5 +1,10 @@
 # Versões
 
+## Apps Script 2.2.0 (17/12/2026)
+- Automação (arquivo novo `Automacao.gs`): lê e-mails do Shell Box, extratos/faturas CSV do Nubank e notificações do celular enviadas por e-mail com "[Berry]" no assunto, e cria lançamentos marcados "[REVISAR]", sem duplicar.
+- Envia ao Pit Stop o que for Combustível, Manutenção carro ou pedágio.
+- Configuração na aba "Automação" da planilha. Instalar: executar `instalarAutomacao` uma vez.
+
 ## Apps Script 2.1.0 / casca 1.3.0 (17/12/2026)
 - Ícone novo: fruta roxa com espirais e cabinho enrolado.
 - Abertura: barco com velas e bandeira pirata própria (berry sobre ossos cruzados), mínimo de 10 segundos.
