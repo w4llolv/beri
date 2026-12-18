@@ -1,5 +1,12 @@
 # Versões
 
+## Apps Script 2.8.0 (18/12/2026)
+- Olho para esconder valores; o app sempre abre com os valores escondidos.
+- Entrou / Meus gastos abrem a lista do mês.
+- Editar qualquer lançamento (categoria, descrição) tocando nele, com "mudar também os parecidos"; filtro "Sem categoria" no Extrato.
+- Tela inicial sem "Últimos lançamentos".
+- Inclui Automacao.gs do commit d4b7e3e.
+
 ## Apps Script 2.7.0 (17/12/2026)
 - Contas fixas: coluna M "Vem no boleto de". Conta de gás vem no boleto do Condomínio: ao pagar, informa o total e o gás; o app lança os dois separados.
 - Reserva conta pela categoria (Almoço trabalho) ou pelas palavras. Categorias novas: Almoço trabalho e Cuidado pessoal (ícone tesoura).

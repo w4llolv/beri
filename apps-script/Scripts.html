@@ -104,9 +104,50 @@
         <div class="dir"><div class="val num">${brl(x.valor)}</div>${x.duplicado ? '<span class="badge atras">duplicado?</span>' : `<div class="t2">${esc(x.categoria || 'sem categoria')}</div>`}</div></button>`;
     }).join('');
   }
+  function modoRevisar(editar) {
+    st.modoEditar = editar;
+    $('tRevisar').textContent = editar ? 'Editar lançamento' : 'Revisar lançamento';
+    document.querySelector('#rodapeRevisar [data-acao="descartar"]').hidden = editar;
+    $('rodapeRevisar').classList.toggle('linha2', !editar);
+    document.querySelector('#rodapeRevisar button[type="submit"]').lastChild.textContent = editar ? 'Salvar' : 'Confirmar';
+    $('boxIguais').hidden = true;
+  }
+  /** Editar qualquer lançamento (tocar no extrato ou nas listas): corrigir categoria e lembrar. */
+  function abrirEditar(id) {
+    const todos = (st.dados.lancamentos || []).concat(st.dados.resumo.itens.entradas, st.dados.resumo.itens.gastos);
+    const x = todos.find(y => String(y.id) === String(id));
+    if (!x || !st.cfg) return;
+    fechar();
+    const c = st.cfg;
+    st.revisarId = x.id; st.editarCompleto = !!x.forma;
+    opts('rCat', c.categorias, true); opts('rConta', c.contas.map(y => y.nome)); opts('rForma', c.formas); opts('rDono', c.donos);
+    $('rValor').value = String(x.valor).replace('.', ',');
+    $('rDesc').value = x.desc || '';
+    $('rCat').value = x.categoria || ''; $('rConta').value = x.conta || ''; $('rForma').value = x.forma || ''; $('rDono').value = x.dono || EU;
+    $('rInfo').innerHTML = `${ic('tag', 'sm')} ${esc(x.compra || x.data || '')}${x.paga ? ' · pago em ' + esc(x.paga) : ''}${x.parcela ? ' · parcela ' + esc(x.parcela) : ''}`;
+    modoRevisar(true);
+    $('rIguais').checked = true;
+    chamar('contarParecidos', [x.id]).then(n => {
+      if (n > 0 && st.revisarId === x.id) { $('rIguaisTit').textContent = `Mudar também os ${n} parecidos`; $('boxIguais').hidden = false; }
+    }).catch(() => {});
+    setTimeout(() => abrir('sheetRevisar'), 200);
+  }
+  function verLista(qual) {
+    const r = st.dados.resumo, it = (r.itens || {})[qual] || [];
+    const total = it.reduce((s, x) => s + x.valor, 0);
+    $('tLista').textContent = qual === 'entradas' ? 'Entradas do mês' : 'Meus gastos do mês';
+    const ord = it.slice().sort((a, b) => b.valor - a.valor);
+    $('listaResumo').innerHTML = `${it.length} lançamento(s) · total <b class="num">${brl(total)}</b>${qual === 'gastos' ? ' · toque para corrigir a categoria' : ''}`;
+    $('listaItens').innerHTML = ord.length ? ord.map(x => `<div class="item" data-lanc="${esc(x.id)}"><div class="ic ${qual === 'entradas' ? 't-green' : 't-berry'}">${ic(qual === 'entradas' ? 'arrow-down-left' : (ICONE_CAT[x.categoria] || 'receipt'))}</div>
+      <div class="corpo"><div class="t1">${esc(x.desc || x.categoria || 'Sem descrição')}</div><div class="t2">${esc([x.data, x.categoria || 'Sem categoria', x.conta].filter(Boolean).join(' · '))}</div></div>
+      <div class="dir"><div class="val num ${qual === 'entradas' ? 'pos' : ''}">${brl(x.valor)}</div></div></div>`).join('')
+      : vazio('list', 'Nada neste mês.');
+    abrir('sheetLista');
+  }
   function abrirRevisar(id) {
     const x = (st.dados.paraRevisar || []).find(y => String(y.id) === String(id));
     if (!x || !st.cfg) return;
+    modoRevisar(false);
     st.revisarId = x.id;
     const c = st.cfg;
     opts('rCat', c.categorias, true); opts('rConta', c.contas.map(y => y.nome)); opts('rForma', c.formas); opts('rDono', c.donos);
@@ -121,6 +162,15 @@
     const v = lerValor($('rValor').value);
     const campos = { descricao: $('rDesc').value.trim(), categoria: $('rCat').value, conta: $('rConta').value, forma: $('rForma').value, dono: $('rDono').value };
     if (v > 0) campos.valor = v;
+    if (st.modoEditar) {
+      if (!st.editarCompleto) { delete campos.conta; delete campos.forma; delete campos.dono; }
+      const iguais = !$('boxIguais').hidden && $('rIguais').checked;
+      ocupado(true, 'Salvando…');
+      chamar('editarLancamento', [st.revisarId, campos, iguais]).then(r => {
+        ocupado(false); fechar(); toast(r.outros ? `Salvo. Mais ${r.outros} parecido(s) atualizado(s).` : 'Lançamento salvo.'); carregar(false);
+      }).catch(e => { ocupado(false); toast(msgErro(e), true); });
+      return;
+    }
     ocupado(true, 'Confirmando…');
     chamar('confirmarRevisao', [st.revisarId, campos]).then(() => { ocupado(false); fechar(); toast('Lançamento confirmado.'); carregar(false); })
       .catch(e => { ocupado(false); toast(msgErro(e), true); });
@@ -137,7 +187,7 @@
     const [nomeIc, cor] = iconeLanc(l);
     const entra = l.tipo === 'Receita' || l.tipo === 'Reembolso de terceiro';
     const sub = [l.conta, l.parcela ? 'parcela ' + l.parcela : '', l.dono !== EU ? l.dono : ''].filter(Boolean).join(' · ');
-    return `<div class="item"><div class="ic ${cor}">${ic(nomeIc)}</div>
+    return `<div class="item" data-lanc="${esc(l.id || '')}"><div class="ic ${cor}">${ic(nomeIc)}</div>
       <div class="corpo"><div class="t1">${esc(l.desc || l.categoria || 'Sem descrição')}</div><div class="t2">${esc(sub)}</div></div>
       <div class="dir"><div class="val num ${entra ? 'pos' : ''}">${entra ? '+' : ''}${brl(l.valor)}</div>
       <div class="t2">${l.dono !== EU && l.tipo === 'Despesa' ? '<span class="badge terc">terceiro</span>' : esc(l.compra)}</div></div></div>`;
@@ -167,7 +217,7 @@
     const icone = c.modo === 'Cartão' ? 'credit-card' : c.modo === 'Entrada' ? 'handshake' : cls === 'pago' ? 'circle-check-big' : 'clock';
     const extra = [c.dono && c.dono !== EU ? c.dono : '', c.modo === 'Cartão' ? c.pagaCom : ''].filter(Boolean).join(' · ');
     return `<div class="item"><div class="ic ${cls === 'pago' ? 't-green' : cls === 'atras' ? 't-red' : c.modo === 'Entrada' ? 't-blue' : 't-amber'}">${ic(icone)}</div>
-      <div class="corpo"><div class="t1">${esc(c.conta)}</div><div class="t2">${c.valor != null ? brl(c.valor) : 'valor a definir'}${comAcao ? ' · ' + esc(txt) : ''}${extra ? ' · ' + esc(extra) : ''}</div></div>
+      <div class="corpo"><div class="t1">${esc(c.conta)}</div><div class="t2">${c.valor != null ? '<span class="num">' + brl(c.valor) + '</span>' : 'valor a definir'}${comAcao ? ' · ' + esc(txt) : ''}${extra ? ' · ' + esc(extra) : ''}</div></div>
       <div class="dir">${acao}</div></div>`;
   }
 
@@ -191,7 +241,7 @@
         <div class="ic t-berry" style="width:30px;height:30px;border-radius:10px;display:grid;place-items:center">${ic(ICONE_CAT[x.categoria] || 'wallet', 'sm')}</div>
         <span class="nome">${esc(x.nome)}</span><b class="num">${brl(x.gasto)}</b><span class="mut num" style="font-size:12px">de ${brlCurto(x.reservado)}</span></div>
         <div class="barra"><i style="width:${Math.min(100, Math.max(3, pct))}%;${resto < 0 ? 'background:var(--red)' : ''}"></i></div>
-        <div class="mut" style="font-size:12.5px;margin-top:6px">${resto >= 0 ? 'Ainda tem ' + brl(resto) : 'Passou ' + brl(-resto)} · ${x.vezes} ${x.vezes === 1 ? 'vez' : 'vezes'} no mês</div></div>`;
+        <div class="mut" style="font-size:12.5px;margin-top:6px">${resto >= 0 ? 'Ainda tem <span class="num">' + brl(resto) + '</span>' : 'Passou <span class="num">' + brl(-resto) + '</span>'} · ${x.vezes} ${x.vezes === 1 ? 'vez' : 'vezes'} no mês</div></div>`;
     }).join('');
 
     const contas = (st.dados.status || []).filter(c => c.modo !== 'Cartão');
@@ -203,20 +253,20 @@
         (pend.length > 3 ? `<div class="item"><div class="corpo t2">+ ${pend.length - 3} pendentes</div></div>` : '');
 
     const l = st.dados.lancamentos || [];
-    $('inicioUltimos').innerHTML = l.length ? l.slice(0, 6).map(itemLanc).join('') : vazio('receipt', 'Nada lançado com pagamento neste mês.');
+
   }
 
-  const FILTROS = [['tudo', 'Tudo'], ['meus', 'Meus gastos'], ['credito', 'Cartão'], ['entradas', 'Entradas'], ['terceiros', 'Terceiros']];
+  const FILTROS = [['tudo', 'Tudo'], ['meus', 'Meus gastos'], ['outros', 'Sem categoria'], ['credito', 'Cartão'], ['entradas', 'Entradas'], ['terceiros', 'Terceiros']];
+  const FILTRO_FN = {
+    tudo: () => true, meus: x => x.tipo === 'Despesa' && x.dono === EU, credito: x => x.forma === 'Crédito',
+    entradas: x => x.tipo === 'Receita' || x.tipo === 'Reembolso de terceiro', terceiros: x => x.dono !== EU,
+    outros: x => x.tipo === 'Despesa' && (!x.categoria || x.categoria === 'Outros'),
+  };
   function renderExtrato() {
     const l = st.dados.lancamentos || [];
-    const f = {
-      tudo: () => true, meus: x => x.tipo === 'Despesa' && x.dono === EU, credito: x => x.forma === 'Crédito',
-      entradas: x => x.tipo === 'Receita' || x.tipo === 'Reembolso de terceiro', terceiros: x => x.dono !== EU,
-    }[st.filtro];
+    const f = FILTRO_FN[st.filtro] || FILTRO_FN.tudo;
     const lista = l.filter(f);
-    $('filtros').innerHTML = FILTROS.map(([k, t]) => `<button type="button" class="chip ${st.filtro === k ? 'on' : ''}" data-filtro="${k}">${t}<span class="mut"> ${l.filter({
-      tudo: () => true, meus: x => x.tipo === 'Despesa' && x.dono === EU, credito: x => x.forma === 'Crédito',
-      entradas: x => x.tipo === 'Receita' || x.tipo === 'Reembolso de terceiro', terceiros: x => x.dono !== EU }[k]).length}</span></button>`).join('');
+    $('filtros').innerHTML = FILTROS.map(([k, t]) => `<button type="button" class="chip ${st.filtro === k ? 'on' : ''}" data-filtro="${k}">${t}<span class="mut"> ${l.filter(FILTRO_FN[k]).length}</span></button>`).join('');
     if (!lista.length) { $('listaExtrato').innerHTML = vazio('list', 'Nenhum lançamento aqui.'); return; }
     let html = '', dia = '';
     lista.forEach(x => {
@@ -266,7 +316,7 @@
     const fut = Object.entries(r.porMesFuturo || {}).map(([k, v]) => { const [m, a] = k.split('/').map(Number); return { k: a * 100 + m, m, a, v }; })
       .sort((a, b) => a.k - b.k).slice(0, 6);
     const maxF = fut.reduce((m, x) => Math.max(m, x.v), 1);
-    $('cardFuturo').innerHTML = fut.length ? `<div class="mut" style="font-size:13px">Seu: <b style="color:var(--text)">${brl(r.comprometidoMeu)}</b> · de outras pessoas: ${brl(r.comprometidoTerceiros)}</div>
+    $('cardFuturo').innerHTML = fut.length ? `<div class="mut" style="font-size:13px">Seu: <b class="num" style="color:var(--text)">${brl(r.comprometidoMeu)}</b> · de outras pessoas: <span class="num">${brl(r.comprometidoTerceiros)}</span></div>
       <div class="colunas">${fut.map(x => `<div class="c"><small class="num">${brlCurto(x.v).replace('R$ ', '')}</small><div class="alt"><i data-h="${Math.max(4, x.v / maxF * 100)}"></i></div><span>${MES_CURTO[x.m - 1]}/${String(x.a).slice(2)}</span></div>`).join('')}</div>`
       : vazio('calendar-clock', 'Nenhuma parcela futura.');
 
@@ -421,14 +471,23 @@
 
   /* ---------- Eventos ---------- */
   document.addEventListener('click', ev => {
-    const el = ev.target.closest('[data-ir],[data-acao],[data-fechar],[data-filtro],[data-pagar],[data-revisar]');
+    const el = ev.target.closest('[data-ir],[data-acao],[data-fechar],[data-filtro],[data-pagar],[data-revisar],[data-lanc]');
     if (!el) return;
+    if (el.dataset.lanc) return abrirEditar(el.dataset.lanc);
     if (el.dataset.revisar) return abrirRevisar(el.dataset.revisar);
     if (el.dataset.pagar) return abrirPagar(el.dataset.pagar);
     if (el.hasAttribute('data-fechar')) return fechar();
     if (el.dataset.filtro && !el.dataset.ir) { st.filtro = el.dataset.filtro; return renderExtrato(); }
     if (el.dataset.ir) { if (el.dataset.filtro) { st.filtro = el.dataset.filtro; renderExtrato(); } return ir(el.dataset.ir); }
     const a = el.dataset.acao;
+    if (a === 'olho') {
+      const oculto = document.body.classList.toggle('oculto');
+      $('btnOlho').innerHTML = `<svg class="i"><use href="#i-${oculto ? 'eye-off' : 'eye'}"/></svg>`;
+      $('btnOlho').setAttribute('aria-label', oculto ? 'Mostrar valores' : 'Esconder valores');
+      return;
+    }
+    if (a === 'ver-entradas') return verLista('entradas');
+    if (a === 'ver-gastos') return verLista('gastos');
     if (a === 'novo') { if (!st.cfg) return; $('fData').value = $('fData').value || hojeISO(); atualizarDicas(); abrir('sheetNovo'); setTimeout(() => $('fValor').focus(), 350); }
     if (a === 'descartar') return descartarRevisar();
     if (a === 'confirmar-todos') {

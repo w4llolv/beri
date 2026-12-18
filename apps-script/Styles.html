@@ -126,8 +126,13 @@
   .hero .valor { font-size: 40px; font-weight: 800; letter-spacing: -.03em; line-height: 1.05; margin: 8px 0 4px; }
   .hero .valor small { font-size: 18px; font-weight: 600; color: var(--muted); margin-right: 4px; letter-spacing: 0; }
   .hero .linhas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; position: relative; z-index: 1; }
-  .hero .mini { background: rgba(255, 255, 255, .05); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; }
+  .hero .mini { display: block; width: 100%; text-align: left; color: inherit; cursor: pointer; background: rgba(255, 255, 255, .05); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; }
   .hero .mini .l { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .hero .mini .seta { margin-left: auto; opacity: .6; }
+  /* Valores escondidos (olho): começa assim toda vez que abre */
+  body.oculto main .num { filter: blur(8px); user-select: none; }
+  body.oculto main .valor-grande, body.oculto main .barra, body.oculto main .colunas small { filter: blur(8px); }
+  .item[data-lanc] { cursor: pointer; }
   .hero .mini .v { font-size: 17px; font-weight: 700; margin-top: 2px; }
 
   /* KPIs */

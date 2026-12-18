@@ -4,7 +4,7 @@
  * (Extensões > Apps Script). Veja LEIA-ME.md para instalar.
  */
 
-const VERSAO = '2.7.0';
+const VERSAO = '2.8.0';
 // Planilha "Finanças - núcleo (2027)". Usada se o script não estiver dentro da planilha.
 const PLANILHA_ID = '1nklwec4y6T5zAqLTDXaH2NaBAvOel9sDr7cS9Qva_hU';
 
@@ -418,6 +418,40 @@ function getReservas(ano, mes) {
   });
 }
 
+/**
+ * Edita um lançamento pela tela (descrição, categoria, dono...). Com iguais = true, aplica a mesma
+ * categoria a todos os lançamentos com descrição parecida. A automação aprende a categoria
+ * dos lançamentos revisados, então as próximas compras no mesmo lugar já vêm certas.
+ */
+function editarLancamento(id, campos, iguais) {
+  confirmarRevisao(id, campos);
+  let n = 0;
+  if (iguais && campos && campos.categoria) {
+    const sh = aba_(ABA.LANC);
+    const ult = ultimaLinha_(sh, 1);
+    const v = sh.getRange(2, 1, ult - 1, 6).getValues();
+    const alvo = v.find(r => String(r[0]) === String(id));
+    const chave = alvo ? chaveDesc_(alvo[2]) : '';
+    if (chave) v.forEach((r, i) => {
+      if (String(r[0]) !== String(id) && chaveDesc_(r[2]) === chave && r[5] !== campos.categoria) {
+        sh.getRange(i + 2, 6).setValue(campos.categoria); n++;
+      }
+    });
+  }
+  return { ok: true, outros: n };
+}
+
+/** Quantos lançamentos têm descrição parecida com a deste (para o "aplicar a todos"). */
+function contarParecidos(id) {
+  const sh = aba_(ABA.LANC);
+  const ult = ultimaLinha_(sh, 1);
+  const v = sh.getRange(2, 1, ult - 1, 3).getValues();
+  const alvo = v.find(r => String(r[0]) === String(id));
+  if (!alvo) return 0;
+  const chave = chaveDesc_(alvo[2]);
+  return chave ? v.filter(r => String(r[0]) !== String(id) && chaveDesc_(r[2]) === chave).length : 0;
+}
+
 /** Assinaturas ativas (mensais e anuais), para a tela. */
 function getAssinaturas() {
   const itens = lerFixas_().filter(f => f.ativa && f.tipo === 'Assinatura').map(f => ({
@@ -491,7 +525,7 @@ function getResumo(ano, mes) {
   const out = {
     receitas: 0, despesasMinhas: 0, despesasTerceiros: 0, reembolsos: 0, faturas: 0,
     porCategoria: {}, aReceber: {}, comprometidoMeu: 0, comprometidoTerceiros: 0,
-    porMesFuturo: {}, ultimos: [], repasse: {},
+    porMesFuturo: {}, ultimos: [], repasse: {}, itens: { entradas: [], gastos: [] },
   };
   if (ult < 2) return out;
   const v = sh.getRange(2, 1, ult - 1, 19).getValues();
@@ -521,7 +555,9 @@ function getResumo(ano, mes) {
       ref = new Date(pag.getFullYear(), pag.getMonth() + 1, 1, 12);
     }
     if (ref.getFullYear() !== ano || ref.getMonth() !== mes - 1) return;
-    if (tipo === 'Receita') out.receitas += val;
+    const item = () => ({ id: id, data: fmt_(dCompra instanceof Date ? dCompra : pag, 'dd/MM'), desc: desc, valor: val, categoria: cat, conta: conta });
+    if (tipo === 'Receita') { out.receitas += val; out.itens.entradas.push(item()); }
+    if (tipo === 'Despesa' && meu) out.itens.gastos.push(item());
     if (tipo === 'Reembolso de terceiro') out.reembolsos += val;
     if (tipo === 'Despesa') {
       if (meu) {

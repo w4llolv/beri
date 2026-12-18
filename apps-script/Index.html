@@ -12,7 +12,7 @@
   <title>Berry Finanças</title>
   <?!= include('Styles'); ?>
 </head>
-<body class="travado">
+<body class="travado oculto">
   <?!= include('Icones'); ?>
 
   <!-- Tela de abertura: barquinho no mar enquanto os dados chegam -->
@@ -83,6 +83,7 @@
         <button type="button" data-acao="mes-prox" aria-label="Próximo mês"><svg class="i sm"><use href="#i-chevron-right"/></svg></button>
       </div>
     </div>
+    <button type="button" class="icon-btn" id="btnOlho" data-acao="olho" aria-label="Mostrar valores"><svg class="i"><use href="#i-eye-off"/></svg></button>
     <button type="button" class="icon-btn" id="btnAtualizar" data-acao="recarregar" aria-label="Atualizar"><svg class="i"><use href="#i-refresh-cw"/></svg></button>
   </header>
 
@@ -93,8 +94,8 @@
         <div class="rot"><svg class="i sm"><use href="#i-wallet"/></svg>Sobra do mês</div>
         <div class="valor num" id="heroSobra"><small>R$</small>–</div>
         <div class="linhas">
-          <div class="mini"><div class="l"><svg class="i sm pos"><use href="#i-arrow-down-left"/></svg>Entrou</div><div class="v num" id="heroEntrou">–</div></div>
-          <div class="mini"><div class="l"><svg class="i sm neg"><use href="#i-arrow-up-right"/></svg>Meus gastos</div><div class="v num" id="heroSaiu">–</div></div>
+          <button type="button" class="mini" data-acao="ver-entradas"><div class="l"><svg class="i sm pos"><use href="#i-arrow-down-left"/></svg>Entrou<svg class="i sm seta"><use href="#i-chevron-right"/></svg></div><div class="v num" id="heroEntrou">–</div></button>
+          <button type="button" class="mini" data-acao="ver-gastos"><div class="l"><svg class="i sm neg"><use href="#i-arrow-up-right"/></svg>Meus gastos<svg class="i sm seta"><use href="#i-chevron-right"/></svg></div><div class="v num" id="heroSaiu">–</div></button>
         </div>
       </div>
       <div class="kpis">
@@ -118,8 +119,6 @@
       <div class="sec-tit"><h2>Contas do mês</h2><button type="button" class="link-btn" data-ir="contas">Ver todas<svg class="i sm"><use href="#i-chevron-right"/></svg></button></div>
       <div class="card lista" id="inicioContas"><div class="esq" style="height:64px"></div></div>
 
-      <div class="sec-tit"><h2>Últimos lançamentos</h2><button type="button" class="link-btn" data-ir="extrato">Extrato<svg class="i sm"><use href="#i-chevron-right"/></svg></button></div>
-      <div class="card lista" id="inicioUltimos"><div class="esq" style="height:120px"></div></div>
     </section>
 
     <!-- ============ EXTRATO ============ -->
@@ -241,11 +240,20 @@
         <div class="campo"><label for="rForma">Forma</label><select id="rForma"></select></div>
         <div class="campo"><label for="rDono">De quem é</label><select id="rDono"></select></div>
       </div>
-      <div class="rodape-sheet linha2">
+      <label class="check" id="boxIguais" hidden><input type="checkbox" id="rIguais" checked><span><b id="rIguaisTit">Mudar também os parecidos</b><small>A categoria vale para os outros lançamentos com a mesma descrição, e as próximas compras nesse lugar já vêm com ela.</small></span></label>
+      <div class="rodape-sheet linha2" id="rodapeRevisar">
         <button type="button" class="btn sec" data-acao="descartar"><svg class="i"><use href="#i-x"/></svg>Descartar</button>
         <button type="submit" class="btn pri"><svg class="i"><use href="#i-check"/></svg>Confirmar</button>
       </div>
     </form>
+  </section>
+
+  <!-- ============ FOLHA: lista (entradas / gastos do mês) ============ -->
+  <section class="sheet" id="sheetLista" role="dialog" aria-modal="true" aria-labelledby="tLista">
+    <div class="alca"></div>
+    <header><h3 id="tLista">Entradas</h3><button type="button" class="fechar" data-fechar aria-label="Fechar"><svg class="i"><use href="#i-x"/></svg></button></header>
+    <div class="mut" id="listaResumo" style="font-size:13px;margin-bottom:10px"></div>
+    <div class="card lista" id="listaItens"></div>
   </section>
 
   <?!= include('Scripts'); ?>
