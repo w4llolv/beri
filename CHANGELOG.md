@@ -1,5 +1,13 @@
 # Versões
 
+## Apps Script 2.10.0 (18/12/2026)
+- Valor livre = tudo que não estava planejado, em qualquer categoria, dividido em dois blocos: semanas (rolês: lazer, comer fora, presentes) e itens gerais (o resto e as parcelas, cada uma no mês em que é paga).
+- Cota da semana = (valor livre - itens gerais) proporcional aos dias da semana.
+- Cada lançamento pode ser forçado para Semana, Itens gerais ou Fora do livre (coluna T "Valor livre").
+- Categoria "Faturas" (pagamento de fatura não conta como gasto) e "Fatura sem detalhe" (conta como gasto, fora do livre).
+- Quem te deve: mostra por pessoa quanto devia pagar e quanto pagou no mês.
+- Análise: tocar numa categoria abre a lista para corrigir.
+
 ## Apps Script 2.9.1 / casca 2.1.0 (18/12/2026)
 - Nome novo: "Beri Finanças" (completo) e "Beri" (app instalado). Ícone e cores iguais.
 - Página de instalação sem rolagem (ocupa só a altura da tela) e logo menor.

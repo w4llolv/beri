@@ -4,7 +4,7 @@
  * (Extensões > Apps Script). Veja LEIA-ME.md para instalar.
  */
 
-const VERSAO = '2.9.1';
+const VERSAO = '2.10.0';
 // Planilha "Finanças - núcleo (2027)". Usada se o script não estiver dentro da planilha.
 const PLANILHA_ID = '1nklwec4y6T5zAqLTDXaH2NaBAvOel9sDr7cS9Qva_hU';
 
@@ -49,7 +49,7 @@ function doGet(e) {
   return t.evaluate()
     .setTitle('Beri Finanças')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover')
-    .setFaviconUrl('https://w4llolv.github.io/berry/icons/berry-verde-192.png')
+    .setFaviconUrl('https://w4llolv.github.io/beri/icons/berry-verde-192.png')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 
@@ -64,9 +64,7 @@ function onOpen() {
     .addItem('Gerar status do próximo mês', 'gerarStatusProximoMes')
     .addItem('Atualizar contas do mês (depois de editar Contas fixas)', 'atualizarContasDoMes')
     .addSeparator()
-    .addItem('Importar dados da planilha antiga', 'importarDadosAntigos')
-    .addItem('Registrar compras da amiga do PicPay', 'registrarComprasAmiga')
-    .addItem('Ajustes da versão 2.9.0 (rodar uma vez)', 'ajustesV250')
+    .addItem('Ajustes da versão 2.10.0 (rodar uma vez)', 'ajustesV250')
     .addSeparator()
     .addItem('Ligar automação (e-mails + Pit Stop)', 'instalarAutomacao')
     .addItem('Rodar automação agora', 'automacaoRodarAgora')
@@ -426,6 +424,14 @@ function getReservas(ano, mes) {
  */
 function editarLancamento(id, campos, iguais) {
   confirmarRevisao(id, campos);
+  if (campos && campos.livre !== undefined) {
+    const sh = aba_(ABA.LANC);
+    if (sh.getMaxColumns() < COL_LIVRE) sh.insertColumnsAfter(sh.getMaxColumns(), COL_LIVRE - sh.getMaxColumns());
+    if (sh.getRange(1, COL_LIVRE).getValue() === '') sh.getRange(1, COL_LIVRE).setValue('Valor livre').setFontWeight('bold');
+    const ids = sh.getRange(2, 1, ultimaLinha_(sh, 1) - 1, 1).getValues().map(r => String(r[0]));
+    const k = ids.indexOf(String(id));
+    if (k >= 0) sh.getRange(k + 2, COL_LIVRE).setValue(campos.livre === 'Automático' ? '' : campos.livre);
+  }
   let n = 0;
   if (iguais && campos && campos.categoria) {
     const sh = aba_(ABA.LANC);
@@ -461,6 +467,14 @@ const GRUPO_ESSENCIAL = ['Moradia', 'Financiamento apartamento', 'Contas de casa
 const GRUPO_INVEST = ['Investimento'];
 const ORC_CAB = ['Item', 'Tipo', 'Categorias (separe com ;)', 'Valor por mês', 'Meses com outro valor (ex.: 11=3000;12=3000)', 'Ativo', 'Observação'];
 const DIVISAO_PADRAO = { essenciais: 0.5, naoEssenciais: 0.4, investimentos: 0.1 };
+// Valor livre: categorias que contam na semana (rolês). O resto não planejado vai para "Itens gerais".
+const CATS_SEMANA_PADRAO = ['Lazer e rolês', 'Alimentação fora', 'Presentes'];
+// Nunca entram no valor livre
+const CATS_FORA_LIVRE = ['Investimento', 'Faturas', 'Fatura sem detalhe', 'Assinaturas', 'Financiamento apartamento'];
+// Pagamento de fatura: as compras já estão lançadas uma por uma, então não conta como gasto.
+const CAT_FATURA = 'Faturas';
+// Coluna T de Lançamentos: "Semana", "Itens gerais" ou "Fora do livre" (vazio = automático)
+const COL_LIVRE = 20;
 
 function garantirAbaOrcamento_() {
   const ss = ss_();
@@ -533,38 +547,71 @@ function getOrcamento(ano, mes) {
   const itens = lerOrcamento_(mes);
   const sh = aba_(ABA.LANC);
   const ult = ultimaLinha_(sh, 1);
-  const v = ult >= 2 ? sh.getRange(2, 1, ult - 1, 9).getValues() : [];
+  const nc = Math.min(COL_LIVRE, sh.getMaxColumns());
+  const v = ult >= 2 ? sh.getRange(2, 1, ult - 1, nc).getValues() : [];
   const ciclo = cicloDoMes_(ano, mes, v);
+  const iniDia = new Date(ciclo.ini.getFullYear(), ciclo.ini.getMonth(), ciclo.ini.getDate());
   const fimDia = new Date(ciclo.fim.getFullYear(), ciclo.fim.getMonth(), ciclo.fim.getDate(), 23, 59);
-  const doCiclo = v.filter(r => r[0] && r[3] === 'Despesa' && r[8] === DONO_PADRAO && r[1] instanceof Date
-    && r[1] >= new Date(ciclo.ini.getFullYear(), ciclo.ini.getMonth(), ciclo.ini.getDate()) && r[1] <= fimDia);
-  const out = {
-    ciclo: { ini: fmt_(ciclo.ini, 'dd/MM'), fim: fmt_(ciclo.fim, 'dd/MM') },
-    medias: [], livre: null,
-  };
-  itens.forEach(it => {
+  const noCiclo = d => d instanceof Date && d >= iniDia && d <= fimDia;
+  // Compra à vista conta pela data da compra; parcela conta pela data em que é paga (fatura).
+  const parcelada = r => Number(r[10]) > 1;
+  const doCiclo = v.filter(r => r[0] && r[3] === 'Despesa' && r[8] === DONO_PADRAO
+    && (parcelada(r) ? noCiclo(r[17]) : noCiclo(r[1])));
+  const out = { ciclo: { ini: fmt_(ciclo.ini, 'dd/MM'), fim: fmt_(ciclo.fim, 'dd/MM') }, medias: [], livre: null };
+
+  const catMedias = [];
+  itens.filter(it => it.tipo === 'media').forEach(it => {
+    it.categorias.forEach(c => catMedias.push(c));
     const lanc = doCiclo.filter(r => it.categorias.indexOf(r[5]) >= 0);
-    const gasto = Math.round(lanc.reduce((s, r) => s + (Number(r[4]) || 0), 0) * 100) / 100;
-    if (it.tipo === 'media') {
-      out.medias.push({ item: it.item, categoria: it.categorias[0] || '', valor: it.valor, gasto: gasto, vezes: lanc.length });
-      return;
-    }
-    const hoje = new Date();
-    const semanas = ciclo.semanas.map((s, i) => {
-      const fimS = new Date(s.fim.getFullYear(), s.fim.getMonth(), s.fim.getDate(), 23, 59);
-      const g = lanc.filter(r => r[1] >= new Date(s.ini.getFullYear(), s.ini.getMonth(), s.ini.getDate()) && r[1] <= fimS)
-        .reduce((x, r) => x + (Number(r[4]) || 0), 0);
-      return {
-        n: i + 1, de: fmt_(s.ini, 'dd/MM'), ate: fmt_(s.fim, 'dd/MM'),
-        cota: Math.round(it.valor * s.dias / ciclo.dias * 100) / 100,   // por igual: proporcional aos dias
-        gasto: Math.round(g * 100) / 100, atual: hoje >= s.ini && hoje <= fimS, passou: hoje > fimS,
-      };
-    });
-    out.livre = { item: it.item, valor: it.valor, gasto: gasto, categorias: it.categorias, semanas: semanas,
-      itens: lanc.map(r => ({ id: r[0], data: fmt_(r[1], 'dd/MM'), desc: r[2], valor: Number(r[4]) || 0, categoria: r[5] }))
-        .sort((a, b) => b.valor - a.valor) };
+    out.medias.push({ item: it.item, categoria: it.categorias[0] || '', valor: it.valor,
+      gasto: Math.round(lanc.reduce((s, r) => s + (Number(r[4]) || 0), 0) * 100) / 100, vezes: lanc.length });
   });
+
+  const it = itens.find(x => x.tipo === 'livre');
+  if (!it) return out;
+  // Valor livre = tudo o que não foi planejado: fora contas fixas/assinaturas, médias, investimentos e faturas.
+  const idsFixas = idsContasFixas_();
+  const catSemana = it.categorias.length ? it.categorias : CATS_SEMANA_PADRAO;
+  const lado = r => {
+    const marca = String(r[COL_LIVRE - 1] || '');
+    if (marca === 'Fora do livre') return null;
+    if (marca === 'Semana' || marca === 'Itens gerais') return marca;
+    if (idsFixas.has(String(r[0])) || r[12] === 'Script contas fixas') return null;
+    if (catMedias.indexOf(r[5]) >= 0 || CATS_FORA_LIVRE.indexOf(r[5]) >= 0) return null;
+    if (parcelada(r)) return 'Itens gerais';
+    return catSemana.indexOf(r[5]) >= 0 ? 'Semana' : 'Itens gerais';
+  };
+  const linha = r => ({ id: r[0], data: fmt_(parcelada(r) ? r[17] : r[1], 'dd/MM'), desc: r[2], valor: Number(r[4]) || 0,
+    categoria: r[5], parcela: parcelada(r) ? r[9] + '/' + r[10] : '' });
+  const sem = [], ger = [];
+  doCiclo.forEach(r => { const l = lado(r); if (l === 'Semana') sem.push(r); else if (l === 'Itens gerais') ger.push(r); });
+  const soma = a => Math.round(a.reduce((s, r) => s + (Number(r[4]) || 0), 0) * 100) / 100;
+  const totGer = soma(ger), totSem = soma(sem);
+  const paraSemanas = Math.max(0, it.valor - totGer);   // o que sobra depois dos itens gerais vai para as semanas
+  const hoje = new Date();
+  const semanas = ciclo.semanas.map((s, i) => {
+    const a = new Date(s.ini.getFullYear(), s.ini.getMonth(), s.ini.getDate());
+    const b = new Date(s.fim.getFullYear(), s.fim.getMonth(), s.fim.getDate(), 23, 59);
+    return {
+      n: i + 1, de: fmt_(s.ini, 'dd/MM'), ate: fmt_(s.fim, 'dd/MM'),
+      cota: Math.round(paraSemanas * s.dias / ciclo.dias * 100) / 100,
+      gasto: soma(sem.filter(r => r[1] >= a && r[1] <= b)), atual: hoje >= a && hoje <= b, passou: hoje > b,
+    };
+  });
+  out.livre = {
+    item: it.item, valor: it.valor, gasto: Math.round((totSem + totGer) * 100) / 100, categorias: catSemana,
+    semanas: semanas, gerais: totGer, roles: totSem,
+    itens: sem.map(linha).sort((a, b) => b.valor - a.valor),
+    itensGerais: ger.map(linha).sort((a, b) => b.valor - a.valor),
+  };
   return out;
+}
+
+/** IDs dos lançamentos ligados a contas fixas e assinaturas (coluna G do Status mensal). */
+function idsContasFixas_() {
+  const st = aba_(ABA.STATUS);
+  const ult = ultimaLinha_(st, 1);
+  return new Set(ult >= 2 ? st.getRange(2, 7, ult - 1, 1).getValues().map(r => String(r[0])).filter(Boolean) : []);
 }
 
 /** Divisão 50/40/10 dos seus gastos do mês (pelo mês de pagamento, igual ao resumo). */
@@ -647,9 +694,12 @@ function getResumo(ano, mes) {
     porCategoria: {}, aReceber: {}, comprometidoMeu: 0, comprometidoTerceiros: 0,
     porMesFuturo: {}, ultimos: [], repasse: {}, itens: { entradas: [], gastos: [] },
     grupos: { essenciais: 0, naoEssenciais: 0, investimentos: 0 }, divisao: DIVISAO_PADRAO,
+    receberMes: {}, pagamentosFatura: 0,
   };
   if (ult < 2) return out;
   const v = sh.getRange(2, 1, ult - 1, 19).getValues();
+  // Quem paga em parcelas (ex.: amiga): mostra o esperado x recebido do mês
+  const parcelados = new Set(v.filter(r => r[0] && r[3] === 'Despesa' && r[8] !== DONO_PADRAO && Number(r[10]) > 1).map(r => r[8]));
   const hoje = new Date();
   v.forEach(r => {
     const [id, dCompra, desc, tipo, valor, cat, conta, forma, dono] = r;
@@ -666,6 +716,15 @@ function getResumo(ano, mes) {
     if (repasse) { /* não entra em "Te devem" */ }
     else if (tipo === 'Despesa' && !meu) out.aReceber[dono] = (out.aReceber[dono] || 0) + val;
     if (tipo === 'Reembolso de terceiro' && !repasse) out.aReceber[dono] = (out.aReceber[dono] || 0) - val;
+    if (parcelados.has(dono) && pag.getFullYear() === ano && pag.getMonth() === mes - 1) {
+      const x = out.receberMes[dono] = out.receberMes[dono] || { esperado: 0, recebido: 0 };
+      if (tipo === 'Despesa') x.esperado += val;
+      if (tipo === 'Reembolso de terceiro') x.recebido += val;
+    }
+    if (tipo === 'Despesa' && cat === CAT_FATURA) {   // pagamento de fatura: não é gasto novo
+      if (pag.getFullYear() === ano && pag.getMonth() === mes - 1) out.pagamentosFatura += val;
+      return;
+    }
     if (tipo === 'Despesa' && pag > hoje) {
       if (meu) out.comprometidoMeu += val; else out.comprometidoTerceiros += val;
       const k = fmt_(pag, 'MM/yyyy');
@@ -721,13 +780,13 @@ function getLancamentosMes(ano, mes) {
   const sh = aba_(ABA.LANC);
   const ult = ultimaLinha_(sh, 1);
   if (ult < 2) return [];
-  return sh.getRange(2, 1, ult - 1, 19).getValues()
+  return sh.getRange(2, 1, ult - 1, Math.min(COL_LIVRE, sh.getMaxColumns())).getValues()
     .filter(r => r[0] && r[17] instanceof Date && r[17].getFullYear() === ano && r[17].getMonth() === mes - 1)
     .sort((a, b) => b[17] - a[17] || b[1] - a[1])
     .map(r => ({
       id: r[0], compra: r[1] instanceof Date ? fmt_(r[1], 'dd/MM') : '', paga: fmt_(r[17], 'dd/MM'),
       desc: r[2], tipo: r[3], valor: Number(r[4]) || 0, categoria: r[5], conta: r[6], forma: r[7],
-      dono: r[8], parcela: Number(r[10]) > 1 ? r[9] + '/' + r[10] : '',
+      dono: r[8], parcela: Number(r[10]) > 1 ? r[9] + '/' + r[10] : '', livre: r[COL_LIVRE - 1] || '',
     }));
 }
 

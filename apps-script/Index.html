@@ -253,6 +253,9 @@
         <div class="campo"><label for="rForma">Forma</label><select id="rForma"></select></div>
         <div class="campo"><label for="rDono">De quem é</label><select id="rDono"></select></div>
       </div>
+      <div class="campo" id="boxLivre" hidden><label for="rLivre">No valor livre</label><select id="rLivre">
+        <option value="Automático">Automático (o app decide)</option><option value="Semana">Semana (rolê)</option>
+        <option value="Itens gerais">Itens gerais</option><option value="Fora do livre">Fora do livre (já planejado)</option></select></div>
       <label class="check" id="boxIguais" hidden><input type="checkbox" id="rIguais" checked><span><b id="rIguaisTit">Mudar também os parecidos</b><small>A categoria vale para os outros lançamentos com a mesma descrição, e as próximas compras nesse lugar já vêm com ela.</small></span></label>
       <div class="rodape-sheet linha2" id="rodapeRevisar">
         <button type="button" class="btn sec" data-acao="descartar"><svg class="i"><use href="#i-x"/></svg>Descartar</button>
