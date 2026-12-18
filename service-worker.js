@@ -1,7 +1,7 @@
-/* Berry — cache da casca estática do GitHub Pages.
+/* Beri — cache da casca estática do GitHub Pages.
    O conteúdo principal hospedado no Google Apps Script exige internet. */
 'use strict';
-const CACHE_NAME = 'berry-shell-v4';
+const CACHE_NAME = 'berry-shell-v5';
 const SHELL_FILES = [
   './', './index.html', './manifest.json',
   './icons/berry-verde-192.png', './icons/berry-verde-512.png',

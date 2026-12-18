@@ -1,7 +1,7 @@
 {
-  "name": "Berry Finanças",
-  "short_name": "Berry",
-  "description": "Berry Finanças - app pessoal de finanças",
+  "name": "Beri Finanças",
+  "short_name": "Beri",
+  "description": "Beri Finanças - app pessoal de finanças",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

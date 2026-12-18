@@ -1,5 +1,9 @@
 # Versões
 
+## Apps Script 2.9.1 / casca 2.1.0 (18/12/2026)
+- Nome novo: "Beri Finanças" (completo) e "Beri" (app instalado). Ícone e cores iguais.
+- Página de instalação sem rolagem (ocupa só a altura da tela) e logo menor.
+
 ## Apps Script 2.9.0 (18/12/2026)
 - Aba "Orçamento": médias por categoria e valor livre (com valores diferentes por mês).
 - Valor livre de salário a salário, semanas de segunda a domingo com cota proporcional aos dias, status De boa / Estourou e marcador de onde devia estar hoje.

@@ -1,10 +1,10 @@
 /**
- * Berry Finanças (Berry) - app de finanças (núcleo)
+ * Beri Finanças (Beri) - app de finanças (núcleo)
  * Cole este arquivo no Apps Script da planilha "Finanças - núcleo (2027)"
  * (Extensões > Apps Script). Veja LEIA-ME.md para instalar.
  */
 
-const VERSAO = '2.9.0';
+const VERSAO = '2.9.1';
 // Planilha "Finanças - núcleo (2027)". Usada se o script não estiver dentro da planilha.
 const PLANILHA_ID = '1nklwec4y6T5zAqLTDXaH2NaBAvOel9sDr7cS9Qva_hU';
 
@@ -42,12 +42,12 @@ const TIPOS_FIXA = ['Conta', 'Assinatura', 'Entrada', 'Reserva'];
 function doGet(e) {
   // Teste rápido da implantação: abra o link /exec?teste=1
   if (e && e.parameter && e.parameter.teste) {
-    return ContentService.createTextOutput('Berry Finanças OK - versão ' + VERSAO + ' - planilha: ' + ss_().getName());
+    return ContentService.createTextOutput('Beri Finanças OK - versão ' + VERSAO + ' - planilha: ' + ss_().getName());
   }
   const t = HtmlService.createTemplateFromFile('Index');
   t.versao = VERSAO;
   return t.evaluate()
-    .setTitle('Berry Finanças')
+    .setTitle('Beri Finanças')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover')
     .setFaviconUrl('https://w4llolv.github.io/berry/icons/berry-verde-192.png')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
@@ -59,7 +59,7 @@ function include(nome) {
 }
 
 function onOpen() {
-  SpreadsheetApp.getUi().createMenu('Berry')
+  SpreadsheetApp.getUi().createMenu('Beri')
     .addItem('Gerar status do mês atual', 'gerarStatusMesAtual')
     .addItem('Gerar status do próximo mês', 'gerarStatusProximoMes')
     .addItem('Atualizar contas do mês (depois de editar Contas fixas)', 'atualizarContasDoMes')
