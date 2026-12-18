@@ -4,7 +4,7 @@
  * (Extensões > Apps Script). Veja LEIA-ME.md para instalar.
  */
 
-const VERSAO = '2.10.0';
+const VERSAO = '2.10.1';
 // Planilha "Finanças - núcleo (2027)". Usada se o script não estiver dentro da planilha.
 const PLANILHA_ID = '1nklwec4y6T5zAqLTDXaH2NaBAvOel9sDr7cS9Qva_hU';
 
@@ -709,9 +709,13 @@ function getResumo(ano, mes) {
     const meu = dono === DONO_PADRAO;
     const repasse = DONOS_REPASSE.indexOf(dono) >= 0;
     if (repasse && pag.getFullYear() === ano && pag.getMonth() === mes - 1) {
-      const x = out.repasse[dono] = out.repasse[dono] || { recebido: 0, pago: 0 };
-      if (tipo === 'Reembolso de terceiro') x.recebido += val;
-      if (tipo === 'Despesa') x.pago += val;
+      const x = out.repasse[dono] = out.repasse[dono] || { recebido: 0, bruto: 0, devolvido: 0, pago: 0, contas: [] };
+      if (tipo === 'Reembolso de terceiro') { x.recebido += val; x.bruto += val; }
+      else if (tipo === 'Despesa' && /devolu|devolvi/i.test(String(desc))) { x.recebido -= val; x.devolvido += val; }   // ela mandou a mais e você devolveu
+      else if (tipo === 'Despesa') {
+        x.pago += val;
+        x.contas.push({ id: id, data: fmt_(pag, 'dd/MM'), desc: desc, valor: val, categoria: cat, conta: conta });
+      }
     }
     if (repasse) { /* não entra em "Te devem" */ }
     else if (tipo === 'Despesa' && !meu) out.aReceber[dono] = (out.aReceber[dono] || 0) + val;
@@ -735,7 +739,7 @@ function getResumo(ano, mes) {
       ref = new Date(pag.getFullYear(), pag.getMonth() + 1, 1, 12);
     }
     if (ref.getFullYear() !== ano || ref.getMonth() !== mes - 1) return;
-    const item = () => ({ id: id, data: fmt_(dCompra instanceof Date ? dCompra : pag, 'dd/MM'), desc: desc, valor: val, categoria: cat, conta: conta });
+    const item = () => ({ id: id, data: fmt_(dCompra instanceof Date ? dCompra : pag, 'dd/MM'), desc: desc, valor: val, categoria: cat, conta: conta, grupo: grupoDaCategoria_(cat) });
     if (tipo === 'Receita') { out.receitas += val; out.itens.entradas.push(item()); }
     if (tipo === 'Despesa' && meu) out.itens.gastos.push(item());
     if (tipo === 'Reembolso de terceiro') out.reembolsos += val;

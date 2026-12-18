@@ -1,5 +1,12 @@
 # Versões
 
+## Apps Script 2.10.1 (18/12/2026)
+- Valor livre: valor e "de R$ 3.000" sem quebrar linha; legenda em linhas próprias.
+- Lista do valor livre em seções recolhidas (itens gerais e cada semana); tocar numa semana abre direto nela.
+- Essenciais / não essenciais / investimentos: nome inteiro, % embaixo e toque abre a lista por categoria.
+- Conta da mãe: devolução conta como valor a menos recebido (1.300 - 200 = 1.100); contas dela pagas abrem a lista.
+- Médias, reservas, cartões do topo e "Quem te deve" sem cortar texto.
+
 ## Apps Script 2.10.0 (18/12/2026)
 - Valor livre = tudo que não estava planejado, em qualquer categoria, dividido em dois blocos: semanas (rolês: lazer, comer fora, presentes) e itens gerais (o resto e as parcelas, cada uma no mês em que é paga).
 - Cota da semana = (valor livre - itens gerais) proporcional aos dias da semana.
