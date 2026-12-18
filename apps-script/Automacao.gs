@@ -459,7 +459,9 @@ function parseNubankCsv_(txt, cfg) {
       const p = parc ? +parc[1] : 1;
       // Nas parcelas 2+, a data do CSV é a da fatura; voltamos (p-1) meses para a fórmula
       // da planilha empurrar a parcela de volta para esta fatura.
+      // O CSV da fatura vem com a data 1 dia depois da compra (data em UTC): volta um dia.
       const data = parseData_(r[0]);
+      data.setDate(data.getDate() - 1);
       if (p > 1) data.setMonth(data.getMonth() - (p - 1));
       out.push({
         chave: 'NUC-' + hash_(base + '|' + vistos[base]), data: data, valor: v,

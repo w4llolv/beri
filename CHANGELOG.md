@@ -1,5 +1,9 @@
 # Versões
 
+## Automacao.gs (18/12)
+- CSV da fatura Nubank: a data vem 1 dia depois da compra (UTC); a automação agora volta um dia. O ID dos lançamentos não muda (não duplica).
+- Planilha: fechamento do Nubank cartão = 27 em Contas e cartões (compra no dia 28 já vai para a fatura seguinte).
+
 ## Apps Script 2.10.1 (18/12/2026)
 - Valor livre: valor e "de R$ 3.000" sem quebrar linha; legenda em linhas próprias.
 - Lista do valor livre em seções recolhidas (itens gerais e cada semana); tocar numa semana abre direto nela.
