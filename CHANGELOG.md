@@ -9,6 +9,7 @@
 - Automação: datas do CSV do cartão Nubank voltam 1 dia; pagamento de fatura usa a categoria nova.
 
 ## Automacao.gs (18/12)
+- Almoço do trabalho: restaurante no crédito, segunda ou quinta, até R$ 120, entra como "Almoço trabalho" para revisar (regra aprendida pelo nome vem antes).
 - Pagamento de fatura no extrato entra com a categoria "Pagamento de fatura" (não conta como gasto; "Faturas" agora é a fatura sem detalhe).
 - CSV da fatura Nubank: a data vem 1 dia depois da compra (UTC); a automação agora volta um dia. O ID dos lançamentos não muda (não duplica).
 - Planilha: fechamento do Nubank cartão = 27 em Contas e cartões (compra no dia 28 já vai para a fatura seguinte).

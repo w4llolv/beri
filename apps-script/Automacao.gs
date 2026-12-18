@@ -271,7 +271,14 @@ function novoAuto_(cfg, ctx, novos, d) {
       marca = '[REVISAR: conta fixa "' + fx.nome + '" marcada como paga]';
     }
   }
-  const categoria = d.categoria || categorizar_(cfg, ctx, d.descricao, d.tipo);
+  let categoria = d.categoria || categorizar_(cfg, ctx, d.descricao, d.tipo);
+  // Almoço do trabalho: restaurante no crédito, segunda ou quinta (dias de escritório), até R$ 120.
+  // Regra aprendida pelo nome (lançamentos já revisados) vem antes desta.
+  if (!d.categoria && categoria === 'Alimentação fora' && d.forma === 'Crédito' && valor <= 120 &&
+      d.data instanceof Date && [1, 4].indexOf(d.data.getDay()) >= 0 && !ctx.aprendidas[chaveDesc_(d.descricao)]) {
+    categoria = 'Almoço trabalho';
+    marca = (marca === AUTO.MARCA ? '[REVISAR: almoço do trabalho? seg/qui até R$ 120]' : marca + ' (almoço do trabalho?)');
+  }
   const linha = [
     id, d.data, d.descricao, d.tipo || 'Despesa', valor, categoria, d.conta, d.forma || '',
     d.dono || DONO_PADRAO, d.parcela || 1, d.parcelas || 1, d.grupo || '', d.origem, '',
