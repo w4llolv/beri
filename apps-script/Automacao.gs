@@ -4,7 +4,7 @@
  * Lê e-mails e cria lançamentos sozinho, marcados para revisão:
  *   1. Shell Box: "Pagamento feito com sucesso" (abastecimento). Também vai para o Pit Stop.
  *   2. Nubank: extrato da conta (CSV anexo) e fatura do cartão (CSV anexo), quando você pede pelo app.
- *   3. Notificações do celular: e-mails com "[Berry]" ou "[Beri]" no assunto, enviados por um app de
+ *   3. Notificações do celular: e-mails com "[Berry]", "[Beri]" ou "Beri Finanças | Notificação" no assunto, enviados por um app de
  *      automação do Android (MacroDroid) a cada notificação de compra/Pix dos bancos.
  * E manda para o Pit Stop os gastos de Combustível, Manutenção carro e pedágio lançados no Beri.
  *
@@ -486,7 +486,7 @@ function classificarNubankConta_(desc, valor, cfg) {
 /* ================= 3. Notificações do celular ([Berry] ou [Beri]) ================= */
 
 function lerNotificacoes_(cfg, ctx, novos) {
-  const q = '{subject:"[Berry]" subject:"[Beri]"} after:' + seg_(cfg.desde);
+  const q = '{subject:"[Berry]" subject:"[Beri]" subject:"Beri Finanças | Notificação"} after:' + seg_(cfg.desde);
   buscarMensagens_(q).forEach(m => {
     const d = parseNotificacao_(textoDe_(m), m.getDate());
     if (!d) return;
