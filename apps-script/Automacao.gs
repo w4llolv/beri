@@ -44,7 +44,7 @@ const AUTO_CHAVES = {
 
 // Palavra na descrição -> categoria. Você pode acrescentar regras na aba Automação (colunas E e F).
 const AUTO_REGRAS_PADRAO = [
-  ['pagamento de fatura', 'Faturas'], ['pagamento fatura', 'Faturas'], ['fatura do cartao', 'Faturas'],
+  ['pagamento de fatura', 'Pagamento de fatura'], ['pagamento fatura', 'Pagamento de fatura'], ['fatura do cartao', 'Pagamento de fatura'],
   ['barbearia', 'Cuidado pessoal'], ['barbershop', 'Cuidado pessoal'], ['salao', 'Cuidado pessoal'],
   ['jmrc', 'Almoço trabalho'], ['july', 'Almoço trabalho'], ['verona', 'Combustível'],
   ['mercadocar', 'Manutenção carro'], ['mercado car', 'Manutenção carro'], ['funilaria', 'Manutenção carro'],
@@ -483,8 +483,8 @@ function classificarNubankConta_(desc, valor, cfg) {
   const quem = limpar_(partes[1] || '');
   const meu = cfg.nome && normalizar_(quem).indexOf(cfg.nome) >= 0;
   let forma = /pix/.test(n) ? 'Pix' : /debito/.test(n) ? 'Débito' : /boleto/.test(n) ? 'Boleto' : 'Transferência';
-  // Fatura paga: categoria Faturas (não conta como gasto nem no valor livre; as compras já estão lançadas)
-  if (/pagamento de fatura/.test(n)) return { descricao: 'Fatura Nubank', tipo: 'Despesa', forma: 'Transferência', categoria: 'Faturas' };
+  // Fatura paga: categoria Pagamento de fatura (não conta como gasto nem no valor livre; as compras já estão lançadas)
+  if (/pagamento de fatura/.test(n)) return { descricao: 'Fatura Nubank', tipo: 'Despesa', forma: 'Transferência', categoria: 'Pagamento de fatura' };
   if (/aplicacao|resgate|rdb|caixinha|guardad/.test(n))
     return { descricao: limpar_(partes[0]), tipo: 'Transferência', forma: 'Transferência' };
   if (meu) return { descricao: (valor > 0 ? 'Recebido de ' : 'Enviado para ') + 'minha conta' + (partes[3] ? ' ' + limpar_(partes[3].split('(')[0]) : ''),

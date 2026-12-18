@@ -1,6 +1,7 @@
 # Versões
 
 ## Automacao.gs (18/12)
+- Pagamento de fatura no extrato entra com a categoria "Pagamento de fatura" (não conta como gasto; "Faturas" agora é a fatura sem detalhe).
 - CSV da fatura Nubank: a data vem 1 dia depois da compra (UTC); a automação agora volta um dia. O ID dos lançamentos não muda (não duplica).
 - Planilha: fechamento do Nubank cartão = 27 em Contas e cartões (compra no dia 28 já vai para a fatura seguinte).
 
