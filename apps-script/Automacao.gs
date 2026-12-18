@@ -35,6 +35,7 @@ const AUTO_CHAVES = {
   'Conta do Shell Box': ['Nubank cartão', 'Conta/cartão que paga o Shell Box (igual à aba Contas e cartões).'],
   'Forma do Shell Box': ['Crédito', 'Crédito, Débito ou Pix.'],
   'Meu nome nos extratos': ['', 'Parte do seu nome como aparece nos Pix entre suas contas (vira Transferência, não despesa).'],
+  'Quem paga pela amiga': ['', 'Nomes (separados por ;) de quem manda o Pix da parcela da amiga. Vira "Reembolso de terceiro", dono Amiga PicPay.'],
   'Pit Stop - planilha': [null, 'ID da planilha "App | Pit Stop". Vazio = não envia nada.'],
   'Enviar ao Pit Stop desde': [null, 'Só envia ao Pit Stop lançamentos com data a partir desta.'],
   'Última execução': ['', '(preenchido sozinho)'],
@@ -43,6 +44,7 @@ const AUTO_CHAVES = {
 
 // Palavra na descrição -> categoria. Você pode acrescentar regras na aba Automação (colunas E e F).
 const AUTO_REGRAS_PADRAO = [
+  ['pagamento de fatura', 'Faturas'], ['pagamento fatura', 'Faturas'], ['fatura do cartao', 'Faturas'],
   ['barbearia', 'Cuidado pessoal'], ['barbershop', 'Cuidado pessoal'], ['salao', 'Cuidado pessoal'],
   ['jmrc', 'Almoço trabalho'], ['july', 'Almoço trabalho'], ['verona', 'Combustível'],
   ['mercadocar', 'Manutenção carro'], ['mercado car', 'Manutenção carro'], ['funilaria', 'Manutenção carro'],
@@ -178,6 +180,7 @@ function lerConfigAuto_() {
   cfg.regras = regras.concat(AUTO_REGRAS_PADRAO.map(x => [normalizar_(x[0]), x[1]]));
   cfg.desde = cfg['Ler e-mails desde'] instanceof Date ? cfg['Ler e-mails desde'] : new Date();
   cfg.nome = normalizar_(cfg['Meu nome nos extratos'] || DONO_PADRAO);
+  cfg.pagadoresAmiga = String(cfg['Quem paga pela amiga'] || '').split(';').map(normalizar_).filter(Boolean);
   return cfg;
 }
 
@@ -245,6 +248,10 @@ function novoAuto_(cfg, ctx, novos, d) {
   ctx.ids.add(id);
   const valor = Math.round(Math.abs(Number(d.valor)) * 100) / 100;
   if (!valor) return null;
+  // Pix de quem paga a parcela da amiga: é dinheiro dela voltando, não receita
+  if (d.tipo === 'Receita' && (cfg.pagadoresAmiga || []).some(x => normalizar_(d.descricao + ' ' + d.obs).indexOf(x) >= 0)) {
+    d.tipo = 'Reembolso de terceiro'; d.dono = 'Amiga PicPay'; d.categoria = 'Outros'; d.descricao = 'Amiga PicPay: pagamento';
+  }
   const k = d.conta + '|' + centavos_(valor);
   const tol = (d.parcela > 1 ? 40 * 24 : 36) * 3600 * 1000; // parcelas: a data é estimada
   // Conta fixa no cartão (lançada pelo Beri no dia do vencimento): a cobrança real varia uns dias.
@@ -474,7 +481,8 @@ function classificarNubankConta_(desc, valor, cfg) {
   const quem = limpar_(partes[1] || '');
   const meu = cfg.nome && normalizar_(quem).indexOf(cfg.nome) >= 0;
   let forma = /pix/.test(n) ? 'Pix' : /debito/.test(n) ? 'Débito' : /boleto/.test(n) ? 'Boleto' : 'Transferência';
-  if (/pagamento de fatura/.test(n)) return { descricao: 'Pagamento fatura Nubank', tipo: 'Transferência', forma: 'Transferência' };
+  // Fatura paga: categoria Faturas (não conta como gasto nem no valor livre; as compras já estão lançadas)
+  if (/pagamento de fatura/.test(n)) return { descricao: 'Fatura Nubank', tipo: 'Despesa', forma: 'Transferência', categoria: 'Faturas' };
   if (/aplicacao|resgate|rdb|caixinha|guardad/.test(n))
     return { descricao: limpar_(partes[0]), tipo: 'Transferência', forma: 'Transferência' };
   if (meu) return { descricao: (valor > 0 ? 'Recebido de ' : 'Enviado para ') + 'minha conta' + (partes[3] ? ' ' + limpar_(partes[3].split('(')[0]) : ''),
