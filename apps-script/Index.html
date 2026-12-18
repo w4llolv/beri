@@ -140,6 +140,10 @@
     <!-- ============ CONTAS FIXAS ============ -->
     <section class="view" id="v-contas">
       <div class="kpis" id="kpisContas"></div>
+      <div id="blocoFaturas" hidden>
+        <div class="sec-tit"><h2>Faturas dos cartões</h2></div>
+        <div class="card lista" id="cardFaturas"></div>
+      </div>
       <div class="sec-tit"><h2>Pagar (boleto ou Pix)</h2></div>
       <div class="card lista" id="listaContas"></div>
       <div id="blocoReceber" hidden>
@@ -159,6 +163,10 @@
       <div class="card" id="cardDivisao"></div>
       <div class="sec-tit"><h2>Para onde foi o dinheiro</h2></div>
       <div class="card" id="cardCategorias"></div>
+      <div id="blocoLojas" hidden>
+        <div class="sec-tit"><h2>Onde você mais compra</h2><span class="mut" style="font-size:13px">12 meses</span></div>
+        <div class="card lista" id="cardLojas"></div>
+      </div>
       <div class="sec-tit"><h2>Parcelas e compromissos futuros</h2></div>
       <div class="card" id="cardFuturo"></div>
       <div id="blocoRepasse" hidden>
@@ -167,11 +175,16 @@
       </div>
       <div class="sec-tit"><h2>Quem te deve</h2></div>
       <div class="card lista" id="cardReceber"></div>
+      <div id="blocoSaldos" hidden>
+        <div class="sec-tit"><h2>Saldo nas contas</h2></div>
+        <div class="card lista" id="cardSaldos"></div>
+      </div>
       <div class="sec-tit"><h2>Dinheiro guardado</h2></div>
       <div class="card lista" id="cardGuardado"></div>
       <div class="versao">Beri Finanças · v<?= versao ?></div>
     </section>
   </main>
+  <datalist id="dlLojas"></datalist>
 
   <!-- Barra inferior -->
   <nav class="nav" aria-label="Seções do app">
@@ -205,6 +218,7 @@
         <div class="campo"><label for="fForma">Forma</label><select id="fForma"></select></div>
         <div class="campo"><label for="fCat">Categoria</label><select id="fCat"></select></div>
       </div>
+      <div class="campo" id="boxLojaN" hidden><label for="fLoja">Onde comprou</label><input id="fLoja" list="dlLojas" placeholder="Ex.: Shopee, Amazon, Kalunga" autocomplete="off"></div>
       <label class="check" id="boxReemb"><input type="checkbox" id="fReemb"><span><b>Vou receber de volta</b><small>Fisioterapia, terapia: não conta como gasto seu e fica em "Te devem" até o reembolso chegar.</small></span></label>
       <div class="campo" id="boxDono"><label for="fDono">De quem é o dinheiro</label><select id="fDono"></select></div>
       <div id="boxParcelas">
@@ -253,6 +267,7 @@
         <div class="campo"><label for="rForma">Forma</label><select id="rForma"></select></div>
         <div class="campo"><label for="rDono">De quem é</label><select id="rDono"></select></div>
       </div>
+      <div class="campo" id="boxLoja" hidden><label for="rLoja">Onde comprou</label><input id="rLoja" list="dlLojas" placeholder="Ex.: Shopee, Amazon, Kalunga" autocomplete="off"></div>
       <div class="campo" id="boxLivre" hidden><label for="rLivre">No valor livre</label><select id="rLivre">
         <option value="Automático">Automático (o app decide)</option><option value="Semana">Semana (rolê)</option>
         <option value="Itens gerais">Itens gerais</option><option value="Fora do livre">Fora do livre (já planejado)</option></select></div>

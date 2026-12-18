@@ -14,6 +14,15 @@
   const brl = v => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   const brlCurto = v => { const n = Number(v) || 0; return Math.abs(n) >= 10000 ? 'R$ ' + (n / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mil' : 'R$ ' + n.toLocaleString('pt-BR', { maximumFractionDigits: 0 }); };
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const LOJAS_CONHECIDAS = ['Shopee', 'Amazon', 'Mercado Livre', 'Magalu', 'AliExpress', 'Shein', 'Kalunga', 'Daiso', 'Americanas', 'Casas Bahia', 'Decathlon', 'Leroy Merlin', 'Temu', 'Kabum', 'Centauro', 'Renner', 'C&A', 'Riachuelo'];
+  function palpiteLoja(desc) {
+    const d = String(desc || '');
+    const s = d.replace(/\s+/g, ' ').toLowerCase();
+    const k = LOJAS_CONHECIDAS.find(l => s.indexOf(l.toLowerCase()) >= 0 || s.replace(/ /g, '').indexOf(l.toLowerCase().replace(/ /g, '')) >= 0);
+    if (k) return k;
+    if (d.indexOf('*') > 0) return d.split('*')[0].trim();
+    return '';
+  }
   const ic = (nome, cls) => `<svg class="i ${cls || ''}"><use href="#i-${nome}"/></svg>`;
   const lerValor = s => { s = String(s || '').trim().replace(/\s|R\$/g, ''); if (s.indexOf(',') >= 0) s = s.replace(/\./g, '').replace(',', '.'); return parseFloat(s); };
   const hojeISO = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -128,12 +137,37 @@
     $('rInfo').innerHTML = `${ic('tag', 'sm')} ${esc(x.compra || x.data || '')}${x.paga ? ' · pago em ' + esc(x.paga) : ''}${x.parcela ? ' · parcela ' + esc(x.parcela) : ''}`;
     modoRevisar(true);
     $('boxLivre').hidden = !(x.tipo === 'Despesa' || x.tipo === undefined);
+    $('rLoja').value = x.loja || ''; mostrarLoja('r');
     $('rLivre').value = x.livre || 'Automático';
     $('rIguais').checked = true;
     chamar('contarParecidos', [x.id]).then(n => {
       if (n > 0 && st.revisarId === x.id) { $('rIguaisTit').textContent = `Mudar também os ${n} parecidos`; $('boxIguais').hidden = false; }
     }).catch(() => {});
     setTimeout(() => abrir('sheetRevisar'), 200);
+  }
+  // "Onde comprou" aparece só para a categoria Compras
+  function mostrarLoja(p) {
+    const box = $(p === 'f' ? 'boxLojaN' : 'boxLoja'), cat = $(p + 'Cat').value, inp = $(p === 'f' ? 'fLoja' : 'rLoja');
+    box.hidden = cat !== 'Compras';
+    if (!box.hidden && !inp.value) inp.value = palpiteLoja($(p === 'f' ? 'fDesc' : 'rDesc').value);
+  }
+  function renderLojas() {
+    const L = st.dados.lojas || { ranking: [], nomes: [] };
+    $('dlLojas').innerHTML = (L.nomes || []).concat(LOJAS_CONHECIDAS.filter(x => (L.nomes || []).indexOf(x) < 0)).map(n => `<option value="${esc(n)}">`).join('');
+    $('blocoLojas').hidden = !(L.ranking || []).length;
+    const max = L.ranking.length ? L.ranking[0].total : 1;
+    $('cardLojas').innerHTML = (L.ranking || []).map(x => `<div class="bar-row" style="padding:10px 16px"><div class="top">
+        <div class="ic t-berry" style="width:30px;height:30px;border-radius:10px;display:grid;place-items:center">${ic('shopping-bag', 'sm')}</div>
+        <span class="nome">${esc(x.loja)}</span><b class="num">${brl(x.total)}</b></div>
+        <div class="barra"><i data-w="${Math.max(3, x.total / max * 100)}"></i></div>
+        <div class="mut" style="font-size:12.5px;margin-top:6px">${x.vezes} ${x.vezes === 1 ? 'compra' : 'compras'}</div></div>`).join('');
+  }
+  function renderFaturas() {
+    const F = st.dados.faturas || [];
+    $('blocoFaturas').hidden = !F.length;
+    $('cardFaturas').innerHTML = F.map(c => `<div class="dia">${esc(c.cartao)} · fecha dia ${c.fechaDia}, vence dia ${c.venceDia}</div>` + c.faturas.map(f => `<div class="item"><div class="ic ${f.fechada ? 't-amber' : 't-berry'}">${ic('credit-card')}</div>
+        <div class="corpo"><div class="t1">Vence ${esc(f.vence)}</div><div class="t2">${f.fechada ? 'fechou' : 'fecha'} ${esc(f.fecha)} · ${f.n} ${f.n === 1 ? 'item' : 'itens'}${f.total - f.seu > 0.004 ? ' · seu <span class="num">' + brl(f.seu) + '</span>' : ''}</div></div>
+        <div class="dir"><div class="val num">${brl(f.total)}</div><div class="t2"><span class="badge ${f.fechada ? 'pend' : 'terc'}">${f.fechada ? 'Fechada' : 'Aberta'}</span></div></div></div>`).join('')).join('');
   }
   function verLista(qual, cat) {
     const r = st.dados.resumo, it = ((r.itens || {})[qual] || []).filter(x => !cat || (x.categoria || 'Sem categoria') === cat);
@@ -157,6 +191,7 @@
     $('rValor').value = String(x.valor).replace('.', ',');
     $('rDesc').value = x.desc || '';
     $('rCat').value = x.categoria || ''; $('rConta').value = x.conta || ''; $('rForma').value = x.forma || ''; $('rDono').value = x.dono || EU;
+    $('rLoja').value = x.loja || ''; mostrarLoja('r');
     $('rInfo').innerHTML = `${ic('sparkles', 'sm')} ${esc(x.origem || 'Automático')} · ${esc(x.data)}${x.duplicado ? ' · <b class="neg">pode ser duplicado de outro lançamento</b>' : ''}`;
     abrir('sheetRevisar');
   }
@@ -165,6 +200,7 @@
     const v = lerValor($('rValor').value);
     const campos = { descricao: $('rDesc').value.trim(), categoria: $('rCat').value, conta: $('rConta').value, forma: $('rForma').value, dono: $('rDono').value };
     if (v > 0) campos.valor = v;
+    if (!$('boxLoja').hidden) campos.loja = $('rLoja').value.trim();
     if (st.modoEditar) {
       if (!st.editarCompleto) { delete campos.conta; delete campos.forma; delete campos.dono; }
       if (!$('boxLivre').hidden) campos.livre = $('rLivre').value;
@@ -176,7 +212,7 @@
       return;
     }
     ocupado(true, 'Confirmando…');
-    chamar('confirmarRevisao', [st.revisarId, campos]).then(() => { ocupado(false); fechar(); toast('Lançamento confirmado.'); carregar(false); })
+    chamar('editarLancamento', [st.revisarId, campos, false]).then(() => { ocupado(false); fechar(); toast('Lançamento confirmado.'); carregar(false); })
       .catch(e => { ocupado(false); toast(msgErro(e), true); });
   }
   function descartarRevisar() {
@@ -362,6 +398,7 @@
   }
 
   function renderContas() {
+    renderFaturas();
     const todas = st.dados.status || [];
     const soma = a => a.reduce((s, c) => s + (Number(c.valor) || 0), 0);
     const pagar = todas.filter(c => c.modo === 'Boleto/Pix');
@@ -413,6 +450,7 @@
         <div class="barra"><i data-w="${Math.max(3, v / max * 100)}"></i></div></div>`).join('')
       : vazio('chart-pie', 'Sem gastos seus neste mês.');
 
+    renderLojas();
     const fut = Object.entries(r.porMesFuturo || {}).map(([k, v]) => { const [m, a] = k.split('/').map(Number); return { k: a * 100 + m, m, a, v }; })
       .sort((a, b) => a.k - b.k).slice(0, 6);
     const maxF = fut.reduce((m, x) => Math.max(m, x.v), 1);
@@ -443,9 +481,15 @@
     }).join('');
 
     const p = st.dados.patrimonio;
-    $('cardGuardado').innerHTML = p && p.itens.length ? `<div class="item"><div class="ic t-green">${ic('piggy-bank')}</div><div class="corpo"><div class="t1">Total seu</div><div class="t2">último saldo de cada lugar</div></div><div class="dir"><div class="val num pos">${brl(p.totalMeu)}</div></div></div>` +
-      p.itens.map(i => `<div class="item"><div class="ic ${i.dono === EU ? 't-berry' : 't-blue'}">${ic('landmark')}</div>
-        <div class="corpo"><div class="t1">${esc(i.onde)}</div><div class="t2">${esc(i.mes)}${i.dono !== EU ? ' · ' + esc(i.dono) : ''}</div></div>
+    const saldos = (p && p.contas) || [];
+    $('blocoSaldos').hidden = !saldos.length;
+    $('cardSaldos').innerHTML = saldos.map(i => `<div class="item"><div class="ic t-blue">${ic('wallet')}</div>
+        <div class="corpo"><div class="t1">${esc(i.onde)}</div><div class="t2">informado em ${esc(i.dia || i.mes)}</div></div>
+        <div class="dir"><div class="val num">${brl(i.saldo)}</div></div></div>`).join('');
+    const guard = p ? (p.itens || []).filter(i => i.dono === EU) : [];
+    $('cardGuardado').innerHTML = guard.length ? `<div class="item"><div class="ic t-green">${ic('piggy-bank')}</div><div class="corpo"><div class="t1">Total guardado</div><div class="t2">soma dos saldos</div></div><div class="dir"><div class="val num pos">${brl(p.totalMeu)}</div></div></div>` +
+      guard.map(i => `<div class="item"><div class="ic t-berry">${ic('landmark')}</div>
+        <div class="corpo"><div class="t1" style="white-space:normal">${esc(i.onde)}</div><div class="t2">${esc(i.dia || i.mes)}</div></div>
         <div class="dir"><div class="val num">${brl(i.saldo)}</div></div></div>`).join('')
       : vazio('piggy-bank', 'Nenhum saldo registrado na aba Patrimônio.');
 
@@ -520,7 +564,7 @@
     if (t === 'Receita') $('fCat').value = 'Salário';
     if (t === 'Reembolso de terceiro' && $('fDono').value === EU) $('fDono').selectedIndex = 1;
     if (t !== 'Reembolso de terceiro' && t !== 'Despesa') $('fDono').value = EU;
-    ajustarForma(); atualizarDicas();
+    ajustarForma(); atualizarDicas(); mostrarLoja('f');
   }
 
   function salvarNovo(ev) {
@@ -532,12 +576,13 @@
       valorEhTotal: $('fTotal').value === '1', categoria: $('fCat').value, conta: $('fConta').value,
       forma: $('fForma').value, dono: reembAtivo() ? st.cfg.donoReembolso : $('fDono').value, parcelas: $('fParc').value,
       etiqueta: reembAtivo() ? ($('fEtiq').value || st.cfg.etiquetaReembolso) : $('fEtiq').value, obs: $('fObs').value, origem: 'Manual',
+      loja: $('boxLojaN').hidden ? '' : $('fLoja').value.trim(),
     };
     ocupado(true);
     chamar('addLancamento', [d]).then(r => {
       ocupado(false); fechar();
       toast(r.linhas > 1 ? `Salvo: ${r.linhas} parcelas.` : 'Lançamento salvo.');
-      ['fValor', 'fDesc', 'fObs'].forEach(id => { $(id).value = ''; }); $('fParc').value = 1; $('fReemb').checked = false; delete $('fReemb').dataset.mexeu; ajustarReemb();
+      ['fValor', 'fDesc', 'fObs', 'fLoja'].forEach(id => { $(id).value = ''; }); mostrarLoja('f'); $('fParc').value = 1; $('fReemb').checked = false; delete $('fReemb').dataset.mexeu; ajustarReemb();
       atualizarDicas();
       carregar(false);
     }).catch(e => { ocupado(false); toast(msgErro(e), true); });
@@ -621,6 +666,9 @@
   $('segTipo').addEventListener('click', ev => { const b = ev.target.closest('button[data-tipo]'); if (b) setTipo(b.dataset.tipo); });
   $('fConta').addEventListener('change', () => { ajustarForma(); atualizarDicas(); });
   $('fReemb').addEventListener('change', ajustarReemb);
+  $('fCat').addEventListener('change', () => mostrarLoja('f'));
+  $('rCat').addEventListener('change', () => mostrarLoja('r'));
+  $('fDesc').addEventListener('blur', () => { if (!$('boxLojaN').hidden && !$('fLoja').value) $('fLoja').value = palpiteLoja($('fDesc').value); });
   $('fDesc').addEventListener('input', () => {
     if (st.tipo === 'Despesa' && !$('fReemb').dataset.mexeu && RE_REEMB.test($('fDesc').value)) { $('fReemb').checked = true; ajustarReemb(); }
   });

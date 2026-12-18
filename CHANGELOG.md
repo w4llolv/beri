@@ -1,5 +1,13 @@
 # Versões
 
+## Apps Script 2.11.0 (18/12/2026)
+- "Fatura sem detalhe" virou "Faturas" (conta como gasto essencial). Pagar a fatura agora é "Pagamento de fatura" (não conta como gasto).
+- Essenciais: o que não dá para cortar no mês. Transporte (pedágio, estacionamento) passou para não essenciais.
+- Compras: campo "Onde comprou" (coluna U "Loja"), com sugestão pela descrição, e ranking "Onde você mais compra" (12 meses) na Análise.
+- Contas: faturas dos cartões (a próxima e a seguinte, aberta ou fechada, com o total lançado).
+- Análise: "Saldo nas contas" separado do "Dinheiro guardado", que mostra só o seu.
+- Automação: datas do CSV do cartão Nubank voltam 1 dia; pagamento de fatura usa a categoria nova.
+
 ## Automacao.gs (18/12)
 - Pagamento de fatura no extrato entra com a categoria "Pagamento de fatura" (não conta como gasto; "Faturas" agora é a fatura sem detalhe).
 - CSV da fatura Nubank: a data vem 1 dia depois da compra (UTC); a automação agora volta um dia. O ID dos lançamentos não muda (não duplica).

@@ -4,7 +4,7 @@
  * (Extensões > Apps Script). Veja LEIA-ME.md para instalar.
  */
 
-const VERSAO = '2.10.1';
+const VERSAO = '2.11.0';
 // Planilha "Finanças - núcleo (2027)". Usada se o script não estiver dentro da planilha.
 const PLANILHA_ID = '1nklwec4y6T5zAqLTDXaH2NaBAvOel9sDr7cS9Qva_hU';
 
@@ -64,7 +64,7 @@ function onOpen() {
     .addItem('Gerar status do próximo mês', 'gerarStatusProximoMes')
     .addItem('Atualizar contas do mês (depois de editar Contas fixas)', 'atualizarContasDoMes')
     .addSeparator()
-    .addItem('Ajustes da versão 2.10.0 (rodar uma vez)', 'ajustesV250')
+    .addItem('Ajustes da versão 2.11.0 (rodar uma vez)', 'ajustesV250')
     .addSeparator()
     .addItem('Ligar automação (e-mails + Pit Stop)', 'instalarAutomacao')
     .addItem('Rodar automação agora', 'automacaoRodarAgora')
@@ -176,7 +176,12 @@ function addLancamento(d) {
       d.etiqueta || '',
       d.obs || '',
     ]);
-    gravarLinhas_(linhas);
+    const ini = gravarLinhas_(linhas);
+    if (d.loja) {
+      const sh = aba_(ABA.LANC);
+      garantirColuna_(sh, COL_LOJA, 'Loja');
+      sh.getRange(ini, COL_LOJA, linhas.length, 1).setValues(linhas.map(() => [String(d.loja).trim()]));
+    }
     return { ok: true, linhas: linhas.length, id: base };
   } finally {
     lock.releaseLock();
@@ -197,6 +202,18 @@ function gravarLinhas_(linhas) {
       .copyTo(sh.getRange(ini, COL_FORMULAS, linhas.length, N_FORMULAS));
   }
   return ini;
+}
+
+/** Garante uma coluna extra em Lançamentos (T, U...) com o título. */
+function garantirColuna_(sh, col, titulo) {
+  if (sh.getMaxColumns() < col) sh.insertColumnsAfter(sh.getMaxColumns(), col - sh.getMaxColumns());
+  if (sh.getRange(1, col).getValue() === '') sh.getRange(1, col).setValue(titulo).setFontWeight('bold');
+}
+
+/** Lê Lançamentos até a coluna pedida, completando com vazio se a planilha ainda não tem a coluna. */
+function lerLanc_(sh, ult, ate) {
+  const nc = Math.min(ate, sh.getMaxColumns());
+  return sh.getRange(2, 1, ult - 1, nc).getValues().map(r => nc < ate ? r.concat(Array(ate - nc).fill('')) : r);
 }
 
 /** API para os outros apps (Carro, Casal, Conta da mãe): mesma entrada de addLancamento. */
@@ -432,6 +449,18 @@ function editarLancamento(id, campos, iguais) {
     const k = ids.indexOf(String(id));
     if (k >= 0) sh.getRange(k + 2, COL_LIVRE).setValue(campos.livre === 'Automático' ? '' : campos.livre);
   }
+  if (campos && campos.loja !== undefined) {
+    const sh = aba_(ABA.LANC);
+    garantirColuna_(sh, COL_LOJA, 'Loja');
+    const ids = sh.getRange(2, 1, ultimaLinha_(sh, 1) - 1, 1).getValues().map(r => String(r[0]));
+    const k = ids.indexOf(String(id));
+    if (k >= 0) {
+      // parcelas da mesma compra ficam com a mesma loja
+      const grupo = sh.getRange(k + 2, 12).getValue();
+      const grupos = grupo ? sh.getRange(2, 12, ids.length, 1).getValues().map(r => r[0]) : [];
+      ids.forEach((x, i) => { if (i === k || (grupo && grupos[i] === grupo)) sh.getRange(i + 2, COL_LOJA).setValue(String(campos.loja).trim()); });
+    }
+  }
   let n = 0;
   if (iguais && campos && campos.categoria) {
     const sh = aba_(ABA.LANC);
@@ -462,17 +491,21 @@ function contarParecidos(id) {
 /* ---------------- Orçamento: médias e valor livre (aba Orçamento) ---------------- */
 
 // Grupos da regra 50/40/10 (essenciais / não essenciais / investimentos). O resto é "Não essenciais".
-const GRUPO_ESSENCIAL = ['Moradia', 'Financiamento apartamento', 'Contas de casa', 'Mercado', 'Transporte', 'Combustível',
-  'Manutenção carro', 'Saúde', 'Plano de saúde', 'Educação', 'Pets', 'Almoço trabalho', 'Cuidado pessoal'];
+// Essencial = o que não dá para cortar no mês. Transporte (pedágio, estacionamento, app), compras, presentes e streaming são não essenciais.
+const GRUPO_ESSENCIAL = ['Moradia', 'Financiamento apartamento', 'Contas de casa', 'Mercado', 'Combustível',
+  'Manutenção carro', 'Saúde', 'Plano de saúde', 'Educação', 'Pets', 'Almoço trabalho', 'Cuidado pessoal', 'Faturas'];
 const GRUPO_INVEST = ['Investimento'];
 const ORC_CAB = ['Item', 'Tipo', 'Categorias (separe com ;)', 'Valor por mês', 'Meses com outro valor (ex.: 11=3000;12=3000)', 'Ativo', 'Observação'];
 const DIVISAO_PADRAO = { essenciais: 0.5, naoEssenciais: 0.4, investimentos: 0.1 };
 // Valor livre: categorias que contam na semana (rolês). O resto não planejado vai para "Itens gerais".
 const CATS_SEMANA_PADRAO = ['Lazer e rolês', 'Alimentação fora', 'Presentes'];
 // Nunca entram no valor livre
-const CATS_FORA_LIVRE = ['Investimento', 'Faturas', 'Fatura sem detalhe', 'Assinaturas', 'Financiamento apartamento'];
+const CATS_FORA_LIVRE = ['Investimento', 'Pagamento de fatura', 'Faturas', 'Assinaturas', 'Financiamento apartamento'];
 // Pagamento de fatura: as compras já estão lançadas uma por uma, então não conta como gasto.
-const CAT_FATURA = 'Faturas';
+const CAT_FATURA = 'Pagamento de fatura';   // pagar a fatura não é gasto novo (as compras já estão lançadas)
+const CAT_FATURA_SEM_DETALHE = 'Faturas';    // fatura antiga sem as compras: conta como gasto, fora do valor livre
+const CAT_COMPRAS = 'Compras';
+const COL_LOJA = 21;                         // coluna U: onde comprou (para Compras)
 // Coluna T de Lançamentos: "Semana", "Itens gerais" ou "Fora do livre" (vazio = automático)
 const COL_LIVRE = 20;
 
@@ -697,7 +730,7 @@ function getResumo(ano, mes) {
     receberMes: {}, pagamentosFatura: 0,
   };
   if (ult < 2) return out;
-  const v = sh.getRange(2, 1, ult - 1, 19).getValues();
+  const v = lerLanc_(sh, ult, COL_LOJA);
   // Quem paga em parcelas (ex.: amiga): mostra o esperado x recebido do mês
   const parcelados = new Set(v.filter(r => r[0] && r[3] === 'Despesa' && r[8] !== DONO_PADRAO && Number(r[10]) > 1).map(r => r[8]));
   const hoje = new Date();
@@ -739,7 +772,7 @@ function getResumo(ano, mes) {
       ref = new Date(pag.getFullYear(), pag.getMonth() + 1, 1, 12);
     }
     if (ref.getFullYear() !== ano || ref.getMonth() !== mes - 1) return;
-    const item = () => ({ id: id, data: fmt_(dCompra instanceof Date ? dCompra : pag, 'dd/MM'), desc: desc, valor: val, categoria: cat, conta: conta, grupo: grupoDaCategoria_(cat) });
+    const item = () => ({ id: id, data: fmt_(dCompra instanceof Date ? dCompra : pag, 'dd/MM'), desc: desc, valor: val, categoria: cat, conta: conta, grupo: grupoDaCategoria_(cat), loja: r[COL_LOJA - 1] || '' });
     if (tipo === 'Receita') { out.receitas += val; out.itens.entradas.push(item()); }
     if (tipo === 'Despesa' && meu) out.itens.gastos.push(item());
     if (tipo === 'Reembolso de terceiro') out.reembolsos += val;
@@ -774,9 +807,71 @@ function getTudo(ano, mes, comConfig) {
     assinaturas: getAssinaturas(),
     reservas: getReservas(ano, mes),
     orcamento: getOrcamento(ano, mes),
+    faturas: getFaturas(),
+    lojas: getLojas(),
   };
   if (comConfig) out.config = getConfig();
   return out;
+}
+
+/**
+ * Faturas dos cartões: a próxima a vencer e a seguinte, somando tudo o que foi lançado no cartão
+ * (inclusive compras de outras pessoas, porque a fatura vem com tudo).
+ */
+function getFaturas() {
+  const cc = aba_(ABA.CONTAS);
+  const uc = ultimaLinha_(cc, 1);
+  const cartoes = uc >= 2 ? cc.getRange(2, 1, uc - 1, 6).getValues()
+    .filter(r => r[0] && r[2] === 'Cartão de crédito' && String(r[5]) !== 'Não')
+    .map(r => ({ nome: r[0], fecha: Number(r[3]) || 0, vence: Number(r[4]) || 0 })) : [];
+  const sh = aba_(ABA.LANC);
+  const ult = ultimaLinha_(sh, 1);
+  const v = ult >= 2 ? sh.getRange(2, 1, ult - 1, 19).getValues() : [];
+  const hoje = new Date(); const hojeDia = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
+  return cartoes.map(c => {
+    const porVenc = {};
+    v.forEach(r => {
+      if (!r[0] || r[3] !== 'Despesa' || r[6] !== c.nome || !(r[17] instanceof Date)) return;
+      const pg = new Date(r[17].getFullYear(), r[17].getMonth(), r[17].getDate());
+      if (pg < hojeDia) return;
+      const k = pg.getTime();
+      const x = porVenc[k] = porVenc[k] || { total: 0, seu: 0, n: 0 };
+      const val = Number(r[4]) || 0;
+      x.total += val; x.n++; if (r[8] === DONO_PADRAO) x.seu += val;
+    });
+    const faturas = Object.keys(porVenc).map(Number).sort((a, b) => a - b).slice(0, 2).map(k => {
+      const venc = new Date(k);
+      // fecha no mês anterior ao vencimento quando o dia de fechamento é maior que o de vencimento
+      const fech = new Date(venc.getFullYear(), venc.getMonth() - (c.fecha > c.vence ? 1 : 0), c.fecha || 1);
+      const x = porVenc[k];
+      return { vence: fmt_(venc, 'dd/MM'), fecha: fmt_(fech, 'dd/MM'), fechada: hojeDia > fech,
+        total: Math.round(x.total * 100) / 100, seu: Math.round(x.seu * 100) / 100, n: x.n };
+    });
+    return { cartao: c.nome, fechaDia: c.fecha, venceDia: c.vence, faturas: faturas };
+  }).filter(c => c.faturas.length);
+}
+
+/** Onde você mais compra (categoria Compras, últimos 12 meses) e a lista de lojas já usadas. */
+function getLojas() {
+  const sh = aba_(ABA.LANC);
+  const ult = ultimaLinha_(sh, 1);
+  if (ult < 2 || sh.getMaxColumns() < COL_LOJA) return { ranking: [], nomes: [] };
+  const v = lerLanc_(sh, ult, COL_LOJA);
+  const desde = new Date(); desde.setFullYear(desde.getFullYear() - 1);
+  const por = {}, nomes = new Set();
+  v.forEach(r => {
+    const loja = String(r[COL_LOJA - 1] || '').trim();
+    if (!loja) return;
+    nomes.add(loja);
+    if (r[3] !== 'Despesa' || r[8] !== DONO_PADRAO || !(r[1] instanceof Date) || r[1] < desde) return;
+    const x = por[loja] = por[loja] || { loja: loja, total: 0, vezes: 0, grupos: new Set() };
+    x.total += Number(r[4]) || 0;
+    // compra parcelada conta uma vez só
+    const g = r[11] || r[0]; if (!x.grupos.has(g)) { x.grupos.add(g); x.vezes++; }
+  });
+  const ranking = Object.values(por).map(x => ({ loja: x.loja, total: Math.round(x.total * 100) / 100, vezes: x.vezes }))
+    .sort((a, b) => b.total - a.total).slice(0, 8);
+  return { ranking: ranking, nomes: Array.from(nomes).sort() };
 }
 
 /** Lançamentos cujo pagamento cai no mês (extrato do mês). */
@@ -784,13 +879,13 @@ function getLancamentosMes(ano, mes) {
   const sh = aba_(ABA.LANC);
   const ult = ultimaLinha_(sh, 1);
   if (ult < 2) return [];
-  return sh.getRange(2, 1, ult - 1, Math.min(COL_LIVRE, sh.getMaxColumns())).getValues()
+  return lerLanc_(sh, ult, COL_LOJA)
     .filter(r => r[0] && r[17] instanceof Date && r[17].getFullYear() === ano && r[17].getMonth() === mes - 1)
     .sort((a, b) => b[17] - a[17] || b[1] - a[1])
     .map(r => ({
       id: r[0], compra: r[1] instanceof Date ? fmt_(r[1], 'dd/MM') : '', paga: fmt_(r[17], 'dd/MM'),
       desc: r[2], tipo: r[3], valor: Number(r[4]) || 0, categoria: r[5], conta: r[6], forma: r[7],
-      dono: r[8], parcela: Number(r[10]) > 1 ? r[9] + '/' + r[10] : '', livre: r[COL_LIVRE - 1] || '',
+      dono: r[8], parcela: Number(r[10]) > 1 ? r[9] + '/' + r[10] : '', livre: r[COL_LIVRE - 1] || '', loja: r[COL_LOJA - 1] || '',
     }));
 }
 
