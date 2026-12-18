@@ -99,7 +99,7 @@
   }
 
   /* ---------- Render ---------- */
-  function renderTudo() { st.fatItens = {}; renderRevisar(); renderInicio(); renderFatura(); renderExtrato(); renderContas(); renderAnalise(); }
+  function renderTudo() { st.fatItens = {}; st.anoDados = null; if (st.anaModo === 'ano') setTimeout(() => anaModo('ano'), 0); renderRevisar(); renderInicio(); renderFatura(); renderExtrato(); renderContas(); renderAnalise(); }
 
   /* ---------- Para revisar (lançamentos automáticos) ---------- */
   function renderRevisar() {
@@ -378,7 +378,7 @@
     if (abrirSem) setTimeout(() => { const d = document.querySelector(`#listaItens details[data-sec="${abrirSem}"]`); if (d) d.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 350);
   }
   function verGrupo(k, nome) {
-    const r = st.dados.resumo, it = ((r.itens || {}).gastos || []).filter(x => x.grupo === k);
+    const it = ((st.dados.gastos || {}).itens || []).filter(x => x.grupo === k);
     const total = it.reduce((s, x) => s + x.valor, 0);
     $('tLista').textContent = nome;
     $('listaResumo').innerHTML = `${it.length} lançamento(s) · total <b class="num">${brl(total)}</b> · toque para corrigir a categoria`;
@@ -389,6 +389,57 @@
         <div class="corpo"><div class="t1">${esc(x.desc || x.categoria)}</div><div class="t2">${esc([x.data, x.conta].filter(Boolean).join(' · '))}</div></div>
         <div class="dir"><div class="val num">${brl(x.valor)}</div></div></div>`).join('')).join('') || vazio('list', 'Nada neste mês.');
     abrir('sheetLista');
+  }
+  function verCat(cat) {
+    const it = ((st.dados.gastos || {}).itens || []).filter(x => (x.categoria || 'Sem categoria') === cat);
+    const total = it.reduce((s, x) => s + x.valor, 0);
+    $('tLista').textContent = cat;
+    $('listaResumo').innerHTML = `${it.length} lançamento(s) · total <b class="num">${brl(total)}</b> · toque para corrigir a categoria`;
+    $('listaItens').innerHTML = it.map(x => `<div class="item" data-lanc="${esc(x.id)}"><div class="ic t-berry">${ic(ICONE_CAT[x.categoria] || 'receipt')}</div>
+      <div class="corpo"><div class="t1">${esc(x.desc || x.categoria)}</div><div class="t2">${esc([x.data, x.conta, x.loja, x.parcela ? 'parcela ' + x.parcela : ''].filter(Boolean).join(' · '))}</div></div>
+      <div class="dir"><div class="val num">${brl(x.valor)}</div></div></div>`).join('') || vazio('list', 'Nada neste mês.');
+    if (cat === 'Compras') renderLojasNaLista(it);
+    abrir('sheetLista');
+  }
+  function renderLojasNaLista(it) {
+    const por = {};
+    it.forEach(x => { const l = x.loja || 'Sem loja'; por[l] = (por[l] || 0) + x.valor; });
+    const top = Object.entries(por).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    if (top.length > 1) $('listaResumo').innerHTML += '<br>' + top.map(([l, v]) => `${esc(l)} <span class="num">${brlCurto(v)}</span>`).join(' · ');
+  }
+  // Análise: Mês ou Ano
+  function anaModo(modo) {
+    st.anaModo = modo;
+    document.querySelectorAll('#anaModo .chip').forEach(b => b.classList.toggle('on', b.dataset.modo === modo));
+    $('anaMes').hidden = modo !== 'mes';
+    $('anaAno').hidden = modo !== 'ano';
+    if (modo !== 'ano') return;
+    if (st.anoDados && st.anoDados.ano === st.ano) return renderAno();
+    $('anaAno').innerHTML = '<div class="esq" style="height:120px;margin-top:12px"></div><div class="esq" style="height:220px;margin-top:12px"></div>';
+    chamar('getAno', [st.ano]).then(d => { st.anoDados = d; renderAno(); })
+      .catch(e => { $('anaAno').innerHTML = vazio('circle-alert', esc(msgErro(e))); });
+  }
+  function renderAno() {
+    const A = st.anoDados;
+    if (!A || $('anaAno').hidden) return;
+    const sobra = A.entrou - A.saiu;
+    const maxM = A.meses.reduce((m, x) => Math.max(m, x.entrou, x.saiu), 1);
+    const D = (st.dados.resumo || {}).divisao || {};
+    $('anaAno').innerHTML = `<div class="sec-tit" style="margin-top:6px"><h2>Fechamento de ${A.ano}</h2><span class="mut" style="font-size:12.5px">${A.meses.length} ${A.meses.length === 1 ? 'mês' : 'meses'}</span></div>
+      <div class="hero"><div class="rot">${ic('wallet', 'sm')}Sobra do ano</div>
+        <div class="valor num ${sobra < 0 ? 'neg' : ''}"><small>R$</small>${sobra.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+        <div class="linhas"><div class="mini"><div class="l">${ic('arrow-down-left', 'sm pos')}Entrou</div><div class="v num">${brl(A.entrou)}</div></div>
+          <div class="mini"><div class="l">${ic('arrow-up-right', 'sm neg')}Saiu</div><div class="v num">${brl(A.saiu)}</div></div></div></div>
+      <div class="sec-tit"><h2>Mês a mês</h2><span class="mut" style="font-size:12px"><i class="leg" style="background:var(--berry)"></i>entrou <i class="leg" style="background:var(--red);margin-left:8px"></i>saiu</span></div>
+      <div class="card"><div class="colunas duplas">${A.meses.map(x => `<div class="c"><div class="alt"><i style="height:${Math.max(2, x.entrou / maxM * 100)}%"></i><i class="s" style="height:${Math.max(2, x.saiu / maxM * 100)}%"></i></div><span>${MES_CURTO[x.mes - 1]}</span></div>`).join('')}</div>
+        <div class="lista" style="margin:10px -16px -16px">${A.meses.slice().reverse().map(x => `<div class="item"><div class="corpo"><div class="t1">${MESES[x.mes - 1]}</div><div class="t2" style="white-space:normal">entrou <span class="num">${brlCurto(x.entrou)}</span> · saiu <span class="num">${brlCurto(x.saiu)}</span></div></div>
+          <div class="dir"><div class="val num ${x.entrou - x.saiu < 0 ? 'neg' : 'pos'}">${brl(x.entrou - x.saiu)}</div><div class="t2">gastos <span class="num">${brlCurto(x.gastos)}</span></div></div></div>`).join('')}</div></div>
+      ${A.guardado ? `<div class="sec-tit"><h2>Dinheiro guardado no ano</h2></div><div class="card lista"><div class="item"><div class="ic t-green">${ic('piggy-bank')}</div><div class="corpo"><div class="t1">Hoje: <span class="num">${brl(A.guardado.fim)}</span></div><div class="t2" style="white-space:normal">começou o ano com <span class="num">${brl(A.guardado.inicio)}</span></div></div><div class="dir"><div class="val num ${A.guardado.fim - A.guardado.inicio < 0 ? 'neg' : 'pos'}">${A.guardado.fim - A.guardado.inicio >= 0 ? '+' : ''}${brl(A.guardado.fim - A.guardado.inicio)}</div></div></div></div>` : ''}
+      <div class="sec-tit"><h2>Como o dinheiro se dividiu no ano</h2></div>
+      <div class="card">${htmlDivisao(A.grupos, D, A.base, ` Total do ano: <span class="num">${brl(A.gastos)}</span>.`).replace(/data-acao="ver-grupo"[^>]*style="cursor:pointer"/g, '').replace(/<svg class="i sm mut"><use href="#i-chevron-right"\/><\/svg>/g, '')}</div>
+      <div class="sec-tit"><h2>Para onde foi o dinheiro no ano</h2></div>
+      <div class="card">${htmlCategorias(A.porCategoria, A.gastos, false)}</div>`;
+    animarBarras($('anaAno'));
   }
   function verRepasse(quem) {
     const x = (st.dados.resumo.repasse || {})[quem];
@@ -486,34 +537,52 @@
       + (anu.length ? `<div class="dia">Anuais · <span class="num">${brl(somaA(anu))}</span> por ano (entram como compra no mês da renovação)</div>` + anu.map(linhaAssin).join('') : '');
   }
 
-  function renderAnalise() {
-    const r = st.dados.resumo;
-    const G = r.grupos || {}, D = r.divisao || {}, base = r.receitas || 0;
+  // Divisão 50/40/10 e categorias: SEUS GASTOS do mês (compras no dia da compra, inclusive no crédito; sem a fatura)
+  function htmlDivisao(G, D, base, extra) {
     const NOMES = [['essenciais', 'Essenciais', 'house'], ['naoEssenciais', 'Não essenciais', 'sparkles'], ['investimentos', 'Investimentos', 'piggy-bank']];
-    $('cardDivisao').innerHTML = `<div class="mut" style="font-size:12.5px;margin-bottom:4px">Seus gastos do mês comparados ao que entrou. Meta: ${Math.round((D.essenciais || 0) * 100)}/${Math.round((D.naoEssenciais || 0) * 100)}/${Math.round((D.investimentos || 0) * 100)}.</div>` +
+    return `<div class="mut" style="font-size:12.5px;margin-bottom:4px">Seus gastos comparados ao salário líquido${base ? ' (<span class="num">' + brl(base) + '</span>)' : ''}. Meta: ${Math.round((D.essenciais || 0) * 100)}/${Math.round((D.naoEssenciais || 0) * 100)}/${Math.round((D.investimentos || 0) * 100)}.${extra || ''}</div>` +
       NOMES.map(([k, nome, icone]) => {
         const v = G[k] || 0, pct = base ? v / base * 100 : 0, meta = (D[k] || 0) * 100;
         const ruim = k === 'investimentos' ? pct < meta : pct > meta;
         return `<div class="bar-row" data-acao="ver-grupo" data-grupo="${k}" data-nome="${nome}" style="cursor:pointer"><div class="top"><div class="ic t-berry" style="width:30px;height:30px;border-radius:10px;display:grid;place-items:center">${ic(icone, 'sm')}</div>
           <span class="nome">${nome}</span><b class="num">${brl(v)}</b>${ic('chevron-right', 'sm mut')}</div>
           <div class="barra" style="position:relative"><i data-w="${Math.min(100, Math.max(3, pct))}" ${ruim ? 'style="background:var(--red)"' : ''}></i></div>
-          <div class="mut" style="font-size:12.5px;margin-top:6px"><span class="num">${Math.round(pct)}%</span> do que entrou · meta <span class="num">${Math.round(meta)}%</span></div></div>`;
+          <div class="mut" style="font-size:12.5px;margin-top:6px"><span class="num">${Math.round(pct)}%</span> do salário · meta <span class="num">${Math.round(meta)}%</span></div></div>`;
       }).join('');
-    const cats = Object.entries(r.porCategoria || {}).sort((a, b) => b[1] - a[1]);
+  }
+  function htmlCategorias(porCat, total, clicavel) {
+    const cats = Object.entries(porCat || {}).sort((a, b) => b[1] - a[1]);
     const max = cats.length ? cats[0][1] : 1;
-    $('cardCategorias').innerHTML = cats.length ? cats.map(([c, v]) => `<div class="bar-row" data-acao="ver-cat" data-cat="${esc(c)}" style="cursor:pointer"><div class="top">
+    return cats.length ? cats.map(([c, v]) => `<div class="bar-row" ${clicavel ? `data-acao="ver-cat" data-cat="${esc(c)}" style="cursor:pointer"` : ''}><div class="top">
         <div class="ic t-berry" style="width:30px;height:30px;border-radius:10px;display:grid;place-items:center">${ic(ICONE_CAT[c] || 'receipt', 'sm')}</div>
-        <span class="nome">${esc(c)}</span><b class="num">${brl(v)}</b><span class="mut num" style="font-size:12px;width:38px;text-align:right">${Math.round(v / r.despesasMinhas * 100)}%</span></div>
+        <span class="nome">${esc(c)}</span><b class="num">${brl(v)}</b><span class="mut num" style="font-size:12px;width:38px;text-align:right">${total ? Math.round(v / total * 100) : 0}%</span></div>
         <div class="barra"><i data-w="${Math.max(3, v / max * 100)}"></i></div></div>`).join('')
-      : vazio('chart-pie', 'Sem gastos seus neste mês.');
-
-    renderLojas();
-    const fut = Object.entries(r.porMesFuturo || {}).map(([k, v]) => { const [m, a] = k.split('/').map(Number); return { k: a * 100 + m, m, a, v }; })
+      : vazio('chart-pie', 'Sem gastos seus neste período.');
+  }
+  const COR_CARTAO = c => /nubank/i.test(c) ? 'var(--berry)' : /ita[uú]/i.test(c) ? '#f59e0b' : /picpay/i.test(c) ? '#60a5fa' : /caixa/i.test(c) ? '#f472b6' : '#94a3b8';
+  function renderFuturo() {
+    const r = st.dados.resumo, FC = r.futuroCartao || {};
+    const todos = [...new Set(Object.values(FC).flatMap(o => Object.keys(o)))].sort((a, b) => (/nubank/i.test(b) ? 1 : 0) - (/nubank/i.test(a) ? 1 : 0) || a.localeCompare(b));
+    if (!st.futOff) st.futOff = {};
+    const ativos = todos.filter(c => !st.futOff[c]);
+    const fut = Object.entries(FC).map(([k, o]) => { const [m, a] = k.split('/').map(Number); return { k: a * 100 + m, m, a, o, v: ativos.reduce((s, c) => s + (o[c] || 0), 0) }; })
       .sort((a, b) => a.k - b.k).slice(0, 6);
     const maxF = fut.reduce((m, x) => Math.max(m, x.v), 1);
-    $('cardFuturo').innerHTML = fut.length ? `<div class="mut" style="font-size:13px">Seu: <b class="num" style="color:var(--text)">${brl(r.comprometidoMeu)}</b> · de outras pessoas: <span class="num">${brl(r.comprometidoTerceiros)}</span></div>
-      <div class="colunas">${fut.map(x => `<div class="c"><small class="num">${brlCurto(x.v).replace('R$ ', '')}</small><div class="alt"><i data-h="${Math.max(4, x.v / maxF * 100)}"></i></div><span>${MES_CURTO[x.m - 1]}/${String(x.a).slice(2)}</span></div>`).join('')}</div>`
-      : vazio('calendar-clock', 'Nenhuma parcela futura.');
+    const totSel = fut.reduce((s, x) => s + x.v, 0);
+    $('cardFuturo').innerHTML = !fut.length ? vazio('calendar-clock', 'Nenhuma parcela futura.') :
+      `<div class="chips" style="margin:0 -2px 6px">${todos.map(c => `<button type="button" class="chip ${st.futOff[c] ? '' : 'on'}" data-acao="fut-cartao" data-cartao="${esc(c)}"><i class="leg" style="background:${COR_CARTAO(c)}"></i>${esc(c.replace(/ cartão$/i, ''))}</button>`).join('')}</div>
+      <div class="mut" style="font-size:13px">Seu, nos próximos meses: <b class="num" style="color:var(--text)">${brl(totSel)}</b>${r.comprometidoTerceiros > 0.004 ? ' · de outras pessoas: <span class="num">' + brl(r.comprometidoTerceiros) + '</span>' : ''}</div>
+      <div class="colunas">${fut.map(x => `<div class="c"><small class="num">${brlCurto(x.v).replace('R$ ', '')}</small><div class="alt"><div class="pilha" style="height:${Math.max(x.v > 0 ? 3 : 0, x.v / maxF * 100)}%">${ativos.filter(c => x.o[c]).map(c => `<i style="flex:${x.o[c]};background:${COR_CARTAO(c)}"></i>`).join('')}</div></div><span>${MES_CURTO[x.m - 1]}/${String(x.a).slice(2)}</span></div>`).join('')}</div>`;
+  }
+  function renderAnalise() {
+    const r = st.dados.resumo, g = st.dados.gastos || { grupos: {}, porCategoria: {}, total: 0, base: 0 };
+    $('gastosCiclo').textContent = g.ciclo ? `de ${g.ciclo.ini} a ${g.ciclo.fim}` : '';
+    $('cardDivisao').innerHTML = htmlDivisao(g.grupos, r.divisao || {}, g.base || r.receitas || 0,
+      ` Total do mês: <span class="num">${brl(g.total)}</span>.`);
+    $('cardCategorias').innerHTML = htmlCategorias(g.porCategoria, g.total, true);
+    renderFuturo();
+    renderLojas();
+
 
     const rec = Object.entries(r.aReceber || {}).filter(([, v]) => Math.abs(v) > 0.004).sort((a, b) => b[1] - a[1]);
     const rm = Object.entries(r.receberMes || {}).filter(([, x]) => x.esperado > 0.004 || x.recebido > 0.004);
@@ -538,21 +607,19 @@
     }).join('');
 
     const p = st.dados.patrimonio;
-    const saldos = (p && p.contas) || [];
-    $('blocoSaldos').hidden = !saldos.length;
-    $('cardSaldos').innerHTML = saldos.map(i => `<div class="item"><div class="ic t-blue">${ic('wallet')}</div>
-        <div class="corpo"><div class="t1">${esc(i.onde)}</div><div class="t2">informado em ${esc(i.dia || i.mes)}</div></div>
-        <div class="dir"><div class="val num">${brl(i.saldo)}</div></div></div>`).join('');
     const guard = p ? (p.itens || []).filter(i => i.dono === EU) : [];
     $('cardGuardado').innerHTML = guard.length ? `<div class="item"><div class="ic t-green">${ic('piggy-bank')}</div><div class="corpo"><div class="t1">Total guardado</div><div class="t2">soma dos saldos</div></div><div class="dir"><div class="val num pos">${brl(p.totalMeu)}</div></div></div>` +
       guard.map(i => `<div class="item"><div class="ic t-berry">${ic('landmark')}</div>
-        <div class="corpo"><div class="t1" style="white-space:normal">${esc(i.onde)}</div><div class="t2">${esc(i.dia || i.mes)}</div></div>
+        <div class="corpo"><div class="t1" style="white-space:normal">${esc(i.onde)}</div><div class="t2" style="white-space:normal">${esc(i.dia || i.mes)}</div></div>
         <div class="dir"><div class="val num">${brl(i.saldo)}</div></div></div>`).join('')
       : vazio('piggy-bank', 'Nenhum saldo registrado na aba Patrimônio.');
 
+    animarBarras($('anaMes'));
+  }
+  function animarBarras(raiz) {
     requestAnimationFrame(() => {
-      document.querySelectorAll('#v-analise .barra > i').forEach(i => { i.style.width = i.dataset.w + '%'; });
-      document.querySelectorAll('#v-analise .colunas i').forEach(i => { i.style.height = i.dataset.h + '%'; });
+      raiz.querySelectorAll('.barra > i[data-w]').forEach(i => { i.style.width = i.dataset.w + '%'; });
+      raiz.querySelectorAll('.colunas i[data-h]').forEach(i => { i.style.height = i.dataset.h + '%'; });
     });
   }
 
@@ -706,7 +773,9 @@
     if (a === 'fat-cat') { st.fat.cat = el.dataset.cat; return renderFatura(); }
     if (a === 'ver-grupo') return verGrupo(el.dataset.grupo, el.dataset.nome);
     if (a === 'ver-repasse') return verRepasse(el.dataset.quem);
-    if (a === 'ver-cat') return verLista('gastos', el.dataset.cat);
+    if (a === 'ver-cat') return verCat(el.dataset.cat);
+    if (a === 'fut-cartao') { st.futOff = st.futOff || {}; st.futOff[el.dataset.cartao] = !st.futOff[el.dataset.cartao]; return renderFuturo(); }
+    if (a === 'ana-modo') return anaModo(el.dataset.modo);
     if (a === 'novo') { if (!st.cfg) return; $('fData').value = $('fData').value || hojeISO(); atualizarDicas(); abrir('sheetNovo'); setTimeout(() => $('fValor').focus(), 350); }
     if (a === 'descartar') return descartarRevisar();
     if (a === 'confirmar-todos') {

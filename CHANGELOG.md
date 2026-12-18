@@ -1,5 +1,14 @@
 # Versões
 
+## Apps Script 2.13.0 (18/12/2026)
+- Análise com Mês e Ano.
+- Mês: sobra (entrou menos saiu das contas), 50/40/10 dos seus gastos do mês comparado ao salário líquido, para onde foi o dinheiro, parcelas futuras empilhadas por cartão (com filtro), conta da mãe, quem te deve e dinheiro guardado.
+- Gastos do mês por competência: compra no dia em que foi feita, parcela no mês da fatura, pagamento de fatura fora. Faturas antigas sem detalhe contam no mês anterior.
+- Ano: entrou, saiu e sobra do ano, barras mês a mês, 50/40/10 e categorias do ano, e quanto o dinheiro guardado cresceu.
+- FGTS estimado: soma o valor de "FGTS por mês" (aba Config) a cada mês desde o último valor lançado.
+- Nova aba Config (Salário líquido, FGTS por mês, Holerite lido).
+- "Saldo nas contas" saiu da Análise.
+
 ## Apps Script 2.12.0 (18/12/2026)
 - 5 abas: Início, Fatura, Extrato, Contas, Análise. O + e o olho (menor) foram para o topo.
 - Início: faturas em destaque (Nubank grande, os outros cartões menores), valor livre, médias e contas. A sobra do mês foi para a Análise.

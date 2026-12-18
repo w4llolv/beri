@@ -4,7 +4,7 @@
  * (Extensões > Apps Script). Veja LEIA-ME.md para instalar.
  */
 
-const VERSAO = '2.12.0';
+const VERSAO = '2.13.0';
 // Planilha "Finanças - núcleo (2027)". Usada se o script não estiver dentro da planilha.
 const PLANILHA_ID = '1nklwec4y6T5zAqLTDXaH2NaBAvOel9sDr7cS9Qva_hU';
 
@@ -64,7 +64,7 @@ function onOpen() {
     .addItem('Gerar status do próximo mês', 'gerarStatusProximoMes')
     .addItem('Atualizar contas do mês (depois de editar Contas fixas)', 'atualizarContasDoMes')
     .addSeparator()
-    .addItem('Ajustes da versão 2.12.0 (rodar uma vez)', 'ajustesV250')
+    .addItem('Ajustes da versão 2.13.0 (rodar uma vez)', 'ajustesV250')
     .addSeparator()
     .addItem('Ligar automação (e-mails + Pit Stop)', 'instalarAutomacao')
     .addItem('Rodar automação agora', 'automacaoRodarAgora')
@@ -570,9 +570,91 @@ function lerOrcamento_(mes) {
         const [m, v] = p.split('=').map(x => String(x).trim());
         if (Number(m) === mes && v !== undefined && v !== '') valor = Number(String(v).replace(',', '.')) || valor;
       });
-      return { item: r[0], tipo: r[1] === 'Valor livre' ? 'livre' : 'media', valor: valor, obs: r[6],
+      return { item: r[0], tipo: r[1] === 'Valor livre' ? 'livre' : r[1] === 'Média' || r[1] === '' ? 'media' : 'outro', valor: valor, obs: r[6],
         categorias: String(r[2] || '').split(';').map(x => x.trim()).filter(Boolean) };
     });
+}
+
+/* ---------------- Configurações (aba Config: chave e valor) ---------------- */
+
+function lerConfig_() {
+  const sh = ss_().getSheetByName('Config');
+  const out = {};
+  if (!sh || sh.getLastRow() < 2) return out;
+  sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().forEach(r => { if (r[0] !== '') out[String(r[0]).trim()] = r[1]; });
+  return out;
+}
+
+/* ---------------- Seus gastos do mês (pela data da compra, de salário a salário) ---------------- */
+
+// Compra à vista (débito, Pix ou crédito) conta no dia da compra; parcela conta no dia em que é paga;
+// pagar a fatura não conta (as compras já estão aqui). Fatura antiga sem detalhe conta no mês anterior ao pagamento.
+function gastosDoCiclo_(v, ciclo) {
+  const iniDia = new Date(ciclo.ini.getFullYear(), ciclo.ini.getMonth(), ciclo.ini.getDate());
+  const fimDia = new Date(ciclo.fim.getFullYear(), ciclo.fim.getMonth(), ciclo.fim.getDate(), 23, 59);
+  const noCiclo = d => d instanceof Date && d >= iniDia && d <= fimDia;
+  return v.filter(r => {
+    if (!r[0] || r[3] !== 'Despesa' || r[8] !== DONO_PADRAO || r[5] === CAT_FATURA) return false;
+    if (r[5] === CAT_FATURA_SEM_DETALHE) {
+      const d = r[17] instanceof Date ? r[17] : r[1];
+      return d instanceof Date && noCiclo(new Date(d.getFullYear(), d.getMonth() - 1, Math.min(d.getDate(), 28), 12));
+    }
+    return Number(r[10]) > 1 ? noCiclo(r[17]) : noCiclo(r[1]);
+  });
+}
+function resumoGastos_(lanc, base) {
+  const out = { total: 0, porCategoria: {}, grupos: { essenciais: 0, naoEssenciais: 0, investimentos: 0 }, itens: [], base: base };
+  lanc.forEach(r => {
+    const val = Number(r[4]) || 0, cat = r[5] || 'Sem categoria';
+    out.total += val;
+    out.porCategoria[cat] = (out.porCategoria[cat] || 0) + val;
+    out.grupos[grupoDaCategoria_(r[5])] += val;
+    out.itens.push({ id: r[0], data: fmt_(r[1] instanceof Date ? r[1] : r[17], 'dd/MM'), desc: r[2], valor: val, categoria: r[5], conta: r[6],
+      grupo: grupoDaCategoria_(r[5]), loja: r[COL_LOJA - 1] || '', parcela: Number(r[10]) > 1 ? r[9] + '/' + r[10] : '' });
+  });
+  out.total = Math.round(out.total * 100) / 100;
+  return out;
+}
+function getGastosMes(ano, mes) {
+  const sh = aba_(ABA.LANC);
+  const ult = ultimaLinha_(sh, 1);
+  const v = ult >= 2 ? lerLanc_(sh, ult, COL_LOJA) : [];
+  const ciclo = cicloDoMes_(ano, mes, v);
+  const cfg = lerConfig_();
+  const base = Number(cfg['Salário líquido']) || 0;
+  const out = resumoGastos_(gastosDoCiclo_(v, ciclo), base);
+  out.ciclo = { ini: fmt_(ciclo.ini, 'dd/MM'), fim: fmt_(ciclo.fim, 'dd/MM') };
+  out.itens.sort((a, b) => b.valor - a.valor);
+  return out;
+}
+
+/** Fechamento do ano: caixa (entrou x saiu das contas) e seus gastos, mês a mês. */
+function getAno(ano) {
+  const sh = aba_(ABA.LANC);
+  const ult = ultimaLinha_(sh, 1);
+  const v = ult >= 2 ? lerLanc_(sh, ult, COL_LOJA) : [];
+  const cfg = lerConfig_();
+  const base = Number(cfg['Salário líquido']) || 0;
+  const hoje = new Date();
+  const meses = [], porCategoria = {}, grupos = { essenciais: 0, naoEssenciais: 0, investimentos: 0 };
+  for (let m = 1; m <= 12; m++) {
+    if (ano > hoje.getFullYear() || (ano === hoje.getFullYear() && m > hoje.getMonth() + 1)) break;
+    const r = getResumo(ano, m);
+    const aj = Object.values(r.repasse || {}).reduce((s, x) => s + x.recebido - x.pago, 0);
+    const g = resumoGastos_(gastosDoCiclo_(v, cicloDoMes_(ano, m, v)), base);
+    Object.keys(g.porCategoria).forEach(k => { porCategoria[k] = (porCategoria[k] || 0) + g.porCategoria[k]; });
+    Object.keys(g.grupos).forEach(k => { grupos[k] += g.grupos[k]; });
+    meses.push({ mes: m, entrou: Math.round(r.receitas * 100) / 100, saiu: Math.round((r.despesasMinhas - aj) * 100) / 100,
+      gastos: g.total });
+  }
+  const soma = k => Math.round(meses.reduce((s, x) => s + x[k], 0) * 100) / 100;
+  let guardado = null;
+  if (typeof getPatrimonio === 'function') {
+    const a = getPatrimonio(ano - 1, 12), b = getPatrimonio(ano, Math.min(12, meses.length || 1));
+    guardado = { inicio: a ? a.totalMeu : 0, fim: b ? b.totalMeu : 0 };
+  }
+  return { ano: ano, meses: meses, entrou: soma('entrou'), saiu: soma('saiu'), gastos: soma('gastos'),
+    porCategoria: porCategoria, grupos: grupos, base: base * meses.length, guardado: guardado };
 }
 
 /** Orçamento do mês (ciclo de salário a salário): médias, valor livre por semana e divisão 50/40/10. */
@@ -727,7 +809,7 @@ function getResumo(ano, mes) {
     porCategoria: {}, aReceber: {}, comprometidoMeu: 0, comprometidoTerceiros: 0,
     porMesFuturo: {}, ultimos: [], repasse: {}, itens: { entradas: [], gastos: [] },
     grupos: { essenciais: 0, naoEssenciais: 0, investimentos: 0 }, divisao: DIVISAO_PADRAO,
-    receberMes: {}, pagamentosFatura: 0,
+    receberMes: {}, pagamentosFatura: 0, futuroCartao: {},
   };
   if (ult < 2) return out;
   const v = lerLanc_(sh, ult, COL_LOJA);
@@ -766,6 +848,11 @@ function getResumo(ano, mes) {
       if (meu) out.comprometidoMeu += val; else out.comprometidoTerceiros += val;
       const k = fmt_(pag, 'MM/yyyy');
       out.porMesFuturo[k] = (out.porMesFuturo[k] || 0) + (meu ? val : 0);
+      if (meu) {
+        const pc = out.futuroCartao[k] = out.futuroCartao[k] || {};
+        const onde = forma === 'Crédito' ? String(conta) : 'Outros';
+        pc[onde] = Math.round(((pc[onde] || 0) + val) * 100) / 100;
+      }
     }
     let ref = pag;
     if (tipo === 'Receita' && cat === 'Salário' && pag.getDate() >= DIA_SALARIO_MES_SEGUINTE) {
@@ -808,6 +895,7 @@ function getTudo(ano, mes, comConfig) {
     reservas: getReservas(ano, mes),
     orcamento: getOrcamento(ano, mes),
     faturas: getFaturas(ano, mes),
+    gastos: getGastosMes(ano, mes),
     lojas: getLojas(),
   };
   if (comConfig) out.config = getConfig();

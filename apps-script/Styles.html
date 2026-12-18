@@ -147,7 +147,7 @@
   .hero .mini .seta { margin-left: auto; opacity: .6; }
   /* Valores escondidos (olho): começa assim toda vez que abre */
   body.oculto main .num { filter: blur(8px); user-select: none; }
-  body.oculto main .valor-grande, body.oculto main .barra, body.oculto main .colunas small { filter: blur(8px); }
+  body.oculto main .valor-grande, body.oculto main .barra, body.oculto main .colunas small, body.oculto main .colunas .pilha { filter: blur(8px); }
   .item[data-lanc] { cursor: pointer; }
   /* Valor livre: barra com marcadores de semana */
   .card.livre { display: block; width: 100%; text-align: left; color: inherit; cursor: pointer; }
@@ -226,6 +226,12 @@
   .colunas .c .alt { flex: 1; width: 100%; display: flex; align-items: flex-end; justify-content: center; }
   .colunas .c i { display: block; width: 100%; max-width: 38px; border-radius: 8px 8px 4px 4px; background: linear-gradient(180deg, var(--berry), var(--berry-2)); transition: height .9s var(--ease); }
   .colunas .c span { font-size: 11px; color: var(--muted); }
+  .colunas .pilha { width: 100%; max-width: 38px; display: flex; flex-direction: column-reverse; border-radius: 8px 8px 4px 4px; overflow: hidden; transition: height .6s var(--ease); }
+  .colunas .pilha i { display: block; width: 100%; max-width: none; border-radius: 0; background: var(--berry); min-height: 2px; }
+  .colunas.duplas .alt { gap: 3px; }
+  .colunas.duplas .alt i { max-width: 14px; border-radius: 5px 5px 2px 2px; }
+  .colunas.duplas .alt i.s { background: linear-gradient(180deg, #f87171, #ef4444); }
+  .chip .leg { margin-right: 6px; }
   .colunas .c small { font-size: 10.5px; color: var(--text); white-space: nowrap; }
 
   /* Filtros */

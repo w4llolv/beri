@@ -156,16 +156,19 @@
 
     <!-- ============ ANÁLISE ============ -->
     <section class="view" id="v-analise">
-      <div class="sec-tit" style="margin-top:12px"><h2>Fechamento do mês</h2></div>
+      <div class="chips" id="anaModo"><button type="button" class="chip on" data-acao="ana-modo" data-modo="mes">Mês</button><button type="button" class="chip" data-acao="ana-modo" data-modo="ano">Ano</button></div>
+      <div id="anaAno" hidden></div>
+      <div id="anaMes">
+      <div class="sec-tit" style="margin-top:6px"><h2>Fechamento do mês</h2><span class="mut" style="font-size:12.5px">entrou − saiu das contas</span></div>
       <div class="hero">
-        <div class="rot"><svg class="i sm"><use href="#i-wallet"/></svg>Sobra do mês (o que entrou menos o que saiu das contas)</div>
+        <div class="rot"><svg class="i sm"><use href="#i-wallet"/></svg>Sobra do mês</div>
         <div class="valor num" id="heroSobra"><small>R$</small>–</div>
         <div class="linhas">
           <button type="button" class="mini" data-acao="ver-entradas"><div class="l"><svg class="i sm pos"><use href="#i-arrow-down-left"/></svg>Entrou<svg class="i sm seta"><use href="#i-chevron-right"/></svg></div><div class="v num" id="heroEntrou">–</div></button>
-          <button type="button" class="mini" data-acao="ver-gastos"><div class="l"><svg class="i sm neg"><use href="#i-arrow-up-right"/></svg>Meus gastos<svg class="i sm seta"><use href="#i-chevron-right"/></svg></div><div class="v num" id="heroSaiu">–</div></button>
+          <button type="button" class="mini" data-acao="ver-gastos"><div class="l"><svg class="i sm neg"><use href="#i-arrow-up-right"/></svg>Saiu<svg class="i sm seta"><use href="#i-chevron-right"/></svg></div><div class="v num" id="heroSaiu">–</div></button>
         </div>
       </div>
-      <div class="sec-tit"><h2>Como o dinheiro se dividiu</h2></div>
+      <div class="sec-tit"><h2>Como o dinheiro se divide</h2><span class="mut" id="gastosCiclo" style="font-size:12.5px"></span></div>
       <div class="card" id="cardDivisao"></div>
       <div class="sec-tit"><h2>Para onde foi o dinheiro</h2></div>
       <div class="card" id="cardCategorias"></div>
@@ -181,12 +184,9 @@
       </div>
       <div class="sec-tit"><h2>Quem te deve</h2></div>
       <div class="card lista" id="cardReceber"></div>
-      <div id="blocoSaldos" hidden>
-        <div class="sec-tit"><h2>Saldo nas contas</h2></div>
-        <div class="card lista" id="cardSaldos"></div>
-      </div>
       <div class="sec-tit"><h2>Dinheiro guardado</h2></div>
       <div class="card lista" id="cardGuardado"></div>
+      </div>
       <div class="versao">Beri Finanças · v<?= versao ?></div>
     </section>
   </main>
