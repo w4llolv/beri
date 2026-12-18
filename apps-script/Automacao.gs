@@ -1,12 +1,12 @@
 /**
- * Berry Finanças - Automação (novo na 2.1.0)
+ * Beri Finanças - Automação (novo na 2.1.0)
  *
  * Lê e-mails e cria lançamentos sozinho, marcados para revisão:
  *   1. Shell Box: "Pagamento feito com sucesso" (abastecimento). Também vai para o Pit Stop.
  *   2. Nubank: extrato da conta (CSV anexo) e fatura do cartão (CSV anexo), quando você pede pelo app.
- *   3. Notificações do celular: e-mails com "[Berry]" no assunto, enviados por um app de
+ *   3. Notificações do celular: e-mails com "[Berry]" ou "[Beri]" no assunto, enviados por um app de
  *      automação do Android (MacroDroid) a cada notificação de compra/Pix dos bancos.
- * E manda para o Pit Stop os gastos de Combustível, Manutenção carro e pedágio lançados no Berry.
+ * E manda para o Pit Stop os gastos de Combustível, Manutenção carro e pedágio lançados no Beri.
  *
  * Regras:
  *   - Todo lançamento automático tem ID começando com "AUTO-" e Observação começando com "[REVISAR]".
@@ -75,7 +75,7 @@ const AUTO_REGRAS_PADRAO = [
 
 /* ================= Instalação e gatilho ================= */
 
-/** Rode uma vez pelo editor (ou pelo menu Berry, quando existir). */
+/** Rode uma vez pelo editor (ou pelo menu Beri da planilha). */
 function instalarAutomacao() {
   prepararAbaAutomacao_();
   garantirContaNubank_();
@@ -142,7 +142,7 @@ function prepararAbaAutomacao_() {
     sh.setColumnWidth(1, 190); sh.setColumnWidth(2, 260); sh.setColumnWidth(3, 420);
     sh.setColumnWidth(5, 190); sh.setColumnWidth(6, 170);
     sh.getRange('E2').setNote('Regras suas (têm prioridade sobre as do código). Ex.: "academia" -> Esportes. ' +
-      'Sem acento e minúsculas. O Berry também aprende com as categorias que você já usou.');
+      'Sem acento e minúsculas. O Beri também aprende com as categorias que você já usou.');
   }
   const atuais = sh.getRange(1, 1, Math.max(sh.getLastRow(), 1), 1).getValues().map(r => r[0]);
   const hoje = new Date(); hoje.setHours(12, 0, 0, 0);
@@ -247,7 +247,7 @@ function novoAuto_(cfg, ctx, novos, d) {
   if (!valor) return null;
   const k = d.conta + '|' + centavos_(valor);
   const tol = (d.parcela > 1 ? 40 * 24 : 36) * 3600 * 1000; // parcelas: a data é estimada
-  // Conta fixa no cartão (lançada pelo Berry no dia do vencimento): a cobrança real varia uns dias.
+  // Conta fixa no cartão (lançada pelo Beri no dia do vencimento): a cobrança real varia uns dias.
   const parecido = (ctx.porContaValor[k] || []).find(x => x.data instanceof Date &&
     Math.abs(x.data - d.data) <= (x.origem === 'Script contas fixas' ? Math.max(tol, 6 * 24 * 3600 * 1000) : tol));
   (ctx.porContaValor[k] = ctx.porContaValor[k] || []).push({ id: id, data: d.data });
@@ -483,10 +483,10 @@ function classificarNubankConta_(desc, valor, cfg) {
   return { descricao: (forma === 'Pix' ? 'Pix - ' : '') + (quem || limpar_(partes[0])), tipo: 'Despesa', forma: forma };
 }
 
-/* ================= 3. Notificações do celular ([Berry]) ================= */
+/* ================= 3. Notificações do celular ([Berry] ou [Beri]) ================= */
 
 function lerNotificacoes_(cfg, ctx, novos) {
-  const q = 'subject:"[Berry]" after:' + seg_(cfg.desde);
+  const q = '{subject:"[Berry]" subject:"[Beri]"} after:' + seg_(cfg.desde);
   buscarMensagens_(q).forEach(m => {
     const d = parseNotificacao_(textoDe_(m), m.getDate());
     if (!d) return;
@@ -596,7 +596,7 @@ function sincronizarPitStop_(cfg, novos) {
       lin['data'] = data; lin['litros'] = litros;
       lin['preco_litro'] = litros ? Math.round(total / litros * 100) / 100 : '';
       lin['total'] = total; lin['posto'] = ex.posto || desc; lin['tanque_cheio'] = 'N';
-      lin['obs'] = 'Enviado pelo Berry'; lin['combustivel'] = ex.combustivel || '';
+      lin['obs'] = 'Enviado pelo Beri'; lin['combustivel'] = ex.combustivel || '';
       lin['origem'] = sbox ? 'shellbox' : 'berry'; lin['id_externo'] = ext;
       novosAb.push(montarLinha_(colAb, lin));
     } else {
@@ -606,7 +606,7 @@ function sincronizarPitStop_(cfg, novos) {
       lin['data'] = data; lin['descricao'] = desc; lin['valor'] = total;
       lin['categoria'] = pedagio ? 'pedagio' : 'manutencao';
       lin['origem'] = 'berry - ' + conta; lin['id_externo'] = ext; lin['conta'] = 'S';
-      lin['obs'] = 'Enviado pelo Berry' + (pedagio ? '' : '. Cadastre o serviço (km, oficina) no Pit Stop.');
+      lin['obs'] = 'Enviado pelo Beri' + (pedagio ? '' : '. Cadastre o serviço (km, oficina) no Pit Stop.');
       novosGa.push(montarLinha_(colGa, lin));
     }
   });
