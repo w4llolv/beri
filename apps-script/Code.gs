@@ -4,7 +4,7 @@
  * (Extensões > Apps Script). Veja LEIA-ME.md para instalar.
  */
 
-const VERSAO = '2.8.0';
+const VERSAO = '2.9.0';
 // Planilha "Finanças - núcleo (2027)". Usada se o script não estiver dentro da planilha.
 const PLANILHA_ID = '1nklwec4y6T5zAqLTDXaH2NaBAvOel9sDr7cS9Qva_hU';
 
@@ -14,6 +14,7 @@ const ABA = {
   FIXAS: 'Contas fixas',
   STATUS: 'Status mensal',
   LISTAS: 'Listas',
+  ORC: 'Orçamento',
 };
 const COL_LANC = 15;      // A..O são entrada; P..S são fórmulas
 const COL_FORMULAS = 16;  // P
@@ -65,7 +66,7 @@ function onOpen() {
     .addSeparator()
     .addItem('Importar dados da planilha antiga', 'importarDadosAntigos')
     .addItem('Registrar compras da amiga do PicPay', 'registrarComprasAmiga')
-    .addItem('Ajustes da versão 2.7.0 (rodar uma vez)', 'ajustesV250')
+    .addItem('Ajustes da versão 2.9.0 (rodar uma vez)', 'ajustesV250')
     .addSeparator()
     .addItem('Ligar automação (e-mails + Pit Stop)', 'instalarAutomacao')
     .addItem('Rodar automação agora', 'automacaoRodarAgora')
@@ -452,6 +453,125 @@ function contarParecidos(id) {
   return chave ? v.filter(r => String(r[0]) !== String(id) && chaveDesc_(r[2]) === chave).length : 0;
 }
 
+/* ---------------- Orçamento: médias e valor livre (aba Orçamento) ---------------- */
+
+// Grupos da regra 50/40/10 (essenciais / não essenciais / investimentos). O resto é "Não essenciais".
+const GRUPO_ESSENCIAL = ['Moradia', 'Financiamento apartamento', 'Contas de casa', 'Mercado', 'Transporte', 'Combustível',
+  'Manutenção carro', 'Saúde', 'Plano de saúde', 'Educação', 'Pets', 'Almoço trabalho', 'Cuidado pessoal'];
+const GRUPO_INVEST = ['Investimento'];
+const ORC_CAB = ['Item', 'Tipo', 'Categorias (separe com ;)', 'Valor por mês', 'Meses com outro valor (ex.: 11=3000;12=3000)', 'Ativo', 'Observação'];
+const DIVISAO_PADRAO = { essenciais: 0.5, naoEssenciais: 0.4, investimentos: 0.1 };
+
+function garantirAbaOrcamento_() {
+  const ss = ss_();
+  let sh = ss.getSheetByName(ABA.ORC);
+  if (!sh) {
+    sh = ss.insertSheet(ABA.ORC);
+    sh.getRange(1, 1, 1, ORC_CAB.length).setValues([ORC_CAB]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+    sh.getRange('B2:B100').setDataValidation(SpreadsheetApp.newDataValidation()
+      .requireValueInList(['Média', 'Valor livre'], true).setAllowInvalid(true).build());
+    sh.getRange('F2:F100').setDataValidation(SpreadsheetApp.newDataValidation()
+      .requireValueInList(['Sim', 'Não'], true).setAllowInvalid(true).build());
+    sh.setColumnWidth(3, 320); sh.setColumnWidth(5, 260); sh.setColumnWidth(7, 360);
+  }
+  return sh;
+}
+
+/** Último dia útil (seg a sex) do mês m0 (0..11). Feriados não entram na conta. */
+function ultimoDiaUtil_(ano, m0) {
+  const d = new Date(ano, m0 + 1, 0, 12);
+  while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() - 1);
+  return d;
+}
+
+/**
+ * Ciclo "salário a salário" do mês (mes = 1..12): começa no dia do salário do mês anterior
+ * (último dia útil) e vai até a véspera do próximo salário. Semanas de segunda a domingo.
+ */
+function cicloDoMes_(ano, mes, lanc) {
+  // Usa a data real do salário quando ele já está lançado (do dia 20 ao fim do mês)
+  const salario = m0 => {
+    const a = new Date(ano, m0, 20), b = new Date(ano, m0 + 1, 1);
+    const d = (lanc || []).filter(r => r[3] === 'Receita' && r[5] === 'Salário' && r[1] instanceof Date && r[1] >= a && r[1] < b)
+      .map(r => r[1]).sort((x, y) => x - y)[0];
+    return d ? new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12) : ultimoDiaUtil_(ano, m0);
+  };
+  const ini = salario(mes - 2);
+  const prox = salario(mes - 1);
+  const fim = new Date(prox.getFullYear(), prox.getMonth(), prox.getDate() - 1, 12);
+  const dias = Math.round((fim - ini) / 864e5) + 1;
+  const semanas = [];
+  let a = new Date(ini);
+  while (a <= fim) {
+    const b = new Date(a);
+    while (b.getDay() !== 0 && b < fim) b.setDate(b.getDate() + 1);   // até domingo
+    semanas.push({ ini: new Date(a), fim: new Date(b), dias: Math.round((b - a) / 864e5) + 1 });
+    a = new Date(b.getFullYear(), b.getMonth(), b.getDate() + 1, 12);
+  }
+  return { ini: ini, fim: fim, dias: dias, semanas: semanas };
+}
+
+function lerOrcamento_(mes) {
+  const sh = ss_().getSheetByName(ABA.ORC);
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 7).getValues()
+    .filter(r => r[0] !== '' && String(r[5]) !== 'Não')
+    .map(r => {
+      let valor = Number(r[3]) || 0;
+      String(r[4] || '').split(';').forEach(p => {
+        const [m, v] = p.split('=').map(x => String(x).trim());
+        if (Number(m) === mes && v !== undefined && v !== '') valor = Number(String(v).replace(',', '.')) || valor;
+      });
+      return { item: r[0], tipo: r[1] === 'Valor livre' ? 'livre' : 'media', valor: valor, obs: r[6],
+        categorias: String(r[2] || '').split(';').map(x => x.trim()).filter(Boolean) };
+    });
+}
+
+/** Orçamento do mês (ciclo de salário a salário): médias, valor livre por semana e divisão 50/40/10. */
+function getOrcamento(ano, mes) {
+  const itens = lerOrcamento_(mes);
+  const sh = aba_(ABA.LANC);
+  const ult = ultimaLinha_(sh, 1);
+  const v = ult >= 2 ? sh.getRange(2, 1, ult - 1, 9).getValues() : [];
+  const ciclo = cicloDoMes_(ano, mes, v);
+  const fimDia = new Date(ciclo.fim.getFullYear(), ciclo.fim.getMonth(), ciclo.fim.getDate(), 23, 59);
+  const doCiclo = v.filter(r => r[0] && r[3] === 'Despesa' && r[8] === DONO_PADRAO && r[1] instanceof Date
+    && r[1] >= new Date(ciclo.ini.getFullYear(), ciclo.ini.getMonth(), ciclo.ini.getDate()) && r[1] <= fimDia);
+  const out = {
+    ciclo: { ini: fmt_(ciclo.ini, 'dd/MM'), fim: fmt_(ciclo.fim, 'dd/MM') },
+    medias: [], livre: null,
+  };
+  itens.forEach(it => {
+    const lanc = doCiclo.filter(r => it.categorias.indexOf(r[5]) >= 0);
+    const gasto = Math.round(lanc.reduce((s, r) => s + (Number(r[4]) || 0), 0) * 100) / 100;
+    if (it.tipo === 'media') {
+      out.medias.push({ item: it.item, categoria: it.categorias[0] || '', valor: it.valor, gasto: gasto, vezes: lanc.length });
+      return;
+    }
+    const hoje = new Date();
+    const semanas = ciclo.semanas.map((s, i) => {
+      const fimS = new Date(s.fim.getFullYear(), s.fim.getMonth(), s.fim.getDate(), 23, 59);
+      const g = lanc.filter(r => r[1] >= new Date(s.ini.getFullYear(), s.ini.getMonth(), s.ini.getDate()) && r[1] <= fimS)
+        .reduce((x, r) => x + (Number(r[4]) || 0), 0);
+      return {
+        n: i + 1, de: fmt_(s.ini, 'dd/MM'), ate: fmt_(s.fim, 'dd/MM'),
+        cota: Math.round(it.valor * s.dias / ciclo.dias * 100) / 100,   // por igual: proporcional aos dias
+        gasto: Math.round(g * 100) / 100, atual: hoje >= s.ini && hoje <= fimS, passou: hoje > fimS,
+      };
+    });
+    out.livre = { item: it.item, valor: it.valor, gasto: gasto, categorias: it.categorias, semanas: semanas,
+      itens: lanc.map(r => ({ id: r[0], data: fmt_(r[1], 'dd/MM'), desc: r[2], valor: Number(r[4]) || 0, categoria: r[5] }))
+        .sort((a, b) => b.valor - a.valor) };
+  });
+  return out;
+}
+
+/** Divisão 50/40/10 dos seus gastos do mês (pelo mês de pagamento, igual ao resumo). */
+function grupoDaCategoria_(c) {
+  return GRUPO_INVEST.indexOf(c) >= 0 ? 'investimentos' : GRUPO_ESSENCIAL.indexOf(c) >= 0 ? 'essenciais' : 'naoEssenciais';
+}
+
 /** Assinaturas ativas (mensais e anuais), para a tela. */
 function getAssinaturas() {
   const itens = lerFixas_().filter(f => f.ativa && f.tipo === 'Assinatura').map(f => ({
@@ -526,6 +646,7 @@ function getResumo(ano, mes) {
     receitas: 0, despesasMinhas: 0, despesasTerceiros: 0, reembolsos: 0, faturas: 0,
     porCategoria: {}, aReceber: {}, comprometidoMeu: 0, comprometidoTerceiros: 0,
     porMesFuturo: {}, ultimos: [], repasse: {}, itens: { entradas: [], gastos: [] },
+    grupos: { essenciais: 0, naoEssenciais: 0, investimentos: 0 }, divisao: DIVISAO_PADRAO,
   };
   if (ult < 2) return out;
   const v = sh.getRange(2, 1, ult - 1, 19).getValues();
@@ -563,6 +684,7 @@ function getResumo(ano, mes) {
       if (meu) {
         out.despesasMinhas += val;
         out.porCategoria[cat || 'Sem categoria'] = (out.porCategoria[cat || 'Sem categoria'] || 0) + val;
+        out.grupos[grupoDaCategoria_(cat)] += val;
       } else out.despesasTerceiros += val;
       if (forma === 'Crédito') out.faturas += val;
     }
@@ -588,6 +710,7 @@ function getTudo(ano, mes, comConfig) {
     paraRevisar: typeof getParaRevisar === 'function' ? getParaRevisar() : [],
     assinaturas: getAssinaturas(),
     reservas: getReservas(ano, mes),
+    orcamento: getOrcamento(ano, mes),
   };
   if (comConfig) out.config = getConfig();
   return out;

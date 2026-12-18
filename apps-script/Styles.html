@@ -133,6 +133,21 @@
   body.oculto main .num { filter: blur(8px); user-select: none; }
   body.oculto main .valor-grande, body.oculto main .barra, body.oculto main .colunas small { filter: blur(8px); }
   .item[data-lanc] { cursor: pointer; }
+  /* Valor livre: barra com marcadores de semana */
+  .card.livre { display: block; width: 100%; text-align: left; color: inherit; cursor: pointer; }
+  .livre .topo { display: flex; align-items: baseline; gap: 8px; }
+  .livre .topo b { font-size: 24px; font-weight: 800; letter-spacing: -.02em; }
+  .livre .topo .st { margin-left: auto; }
+  .trilho { position: relative; height: 12px; border-radius: 99px; background: rgba(255, 255, 255, .06); margin: 12px 0 6px; overflow: hidden; }
+  .trilho > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: inherit; background: linear-gradient(90deg, var(--berry-2), var(--berry)); }
+  .trilho > i.over { background: var(--red); }
+  .trilho > u { position: absolute; top: 0; bottom: 0; width: 2px; background: rgba(6, 16, 12, .9); }
+  .trilho > em { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--text); opacity: .7; }
+  .semanas { display: grid; gap: 6px; margin-top: 10px; }
+  .semanas .s { border: 1px solid var(--line); border-radius: 12px; padding: 7px 6px; text-align: center; font-size: 11px; color: var(--muted); }
+  .semanas .s b { display: block; font-size: 12.5px; color: var(--text); margin: 2px 0 1px; }
+  .semanas .s.atual { border-color: var(--berry); box-shadow: 0 0 0 1px var(--berry) inset; }
+  .semanas .s.over b { color: var(--red); } .semanas .s.ok.passou b { color: var(--green); }
   .hero .mini .v { font-size: 17px; font-weight: 700; margin-top: 2px; }
 
   /* KPIs */

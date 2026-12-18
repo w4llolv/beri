@@ -221,6 +221,51 @@
       <div class="dir">${acao}</div></div>`;
   }
 
+  function barraMedia(x) {
+    const pct = x.valor ? x.gasto / x.valor * 100 : 0, resto = x.valor - x.gasto;
+    return `<div class="bar-row"><div class="top">
+      <div class="ic t-berry" style="width:30px;height:30px;border-radius:10px;display:grid;place-items:center">${ic(ICONE_CAT[x.categoria] || 'wallet', 'sm')}</div>
+      <span class="nome">${esc(x.item)}</span><b class="num">${brl(x.gasto)}</b><span class="mut num" style="font-size:12px">de ${brlCurto(x.valor)}</span></div>
+      <div class="barra"><i style="width:${Math.min(100, Math.max(3, pct))}%;${resto < 0 ? 'background:var(--red)' : ''}"></i></div>
+      <div class="mut" style="font-size:12.5px;margin-top:6px">${resto >= 0 ? 'Sobra <span class="num">' + brl(resto) + '</span>' : 'Passou <span class="num">' + brl(-resto) + '</span>'} · ${x.vezes} ${x.vezes === 1 ? 'vez' : 'vezes'}</div></div>`;
+  }
+  function renderOrcamento() {
+    const o = st.dados.orcamento || {};
+    const m = o.medias || [];
+    $('blocoMedias').hidden = !m.length;
+    $('cardMedias').innerHTML = m.map(barraMedia).join('');
+    const L = o.livre;
+    $('blocoLivre').hidden = !L;
+    if (!L) return;
+    $('livreCiclo').textContent = `de ${o.ciclo.ini} a ${o.ciclo.fim}`;
+    const resto = L.valor - L.gasto, over = resto < 0;
+    let acum = 0;
+    const ticks = L.semanas.slice(0, -1).map(s => { acum += s.cota; return `<u style="left:${acum / L.valor * 100}%"></u>`; }).join('');
+    // marcador de "onde devia estar hoje"
+    let ideal = 0; L.semanas.forEach(s => { if (s.passou) ideal += s.cota; else if (s.atual) ideal += s.cota / 2; });
+    const nS = L.semanas.length;
+    $('cardLivre').innerHTML = `<div class="topo"><b class="num">${brl(L.gasto)}</b><span class="mut num">de ${brl(L.valor)}</span>
+        <span class="badge st ${over ? 'atras' : 'pago'}">${over ? 'Estourou' : 'De boa'}</span></div>
+      <div class="trilho"><i class="${over ? 'over' : ''}" style="width:${Math.min(100, L.gasto / L.valor * 100)}%"></i>${ticks}<em style="left:${Math.min(99.5, ideal / L.valor * 100)}%" title="Onde devia estar hoje"></em></div>
+      <div class="mut" style="font-size:12.5px">${over ? 'Passou <span class="num">' + brl(-resto) + '</span>' : 'Ainda tem <span class="num">' + brl(resto) + '</span>'} · a linha branca é onde você devia estar hoje</div>
+      <div class="semanas" style="grid-template-columns:repeat(${nS},1fr)">${L.semanas.map(s => {
+        const o2 = s.gasto > s.cota + 0.004;
+        return `<div class="s ${s.atual ? 'atual' : ''} ${o2 ? 'over' : 'ok'} ${s.passou ? 'passou' : ''}">S${s.n}<b class="num">${brlCurto(s.gasto).replace('R$ ', '')}</b><span class="num">de ${brlCurto(s.cota).replace('R$ ', '')}</span></div>`;
+      }).join('')}</div>`;
+  }
+  function verLivre() {
+    const L = (st.dados.orcamento || {}).livre;
+    if (!L) return;
+    $('tLista').textContent = 'Valor livre';
+    $('listaResumo').innerHTML = `Entra aqui: ${esc(L.categorias.join(', '))}. Toque num gasto para mudar a categoria.`;
+    $('listaItens').innerHTML = (L.semanas.map(s => `<div class="dia">Semana ${s.n} · ${esc(s.de)} a ${esc(s.ate)} · <span class="num">${brl(s.gasto)}</span> de <span class="num">${brl(s.cota)}</span></div>` +
+      L.itens.filter(x => { const [d, m] = x.data.split('/').map(Number), [d1, m1] = s.de.split('/').map(Number), [d2, m2] = s.ate.split('/').map(Number);
+        const k = m * 100 + d, a = m1 * 100 + d1, b = m2 * 100 + d2; return a <= b ? k >= a && k <= b : (k >= a || k <= b); })
+        .map(x => `<div class="item" data-lanc="${esc(x.id)}"><div class="ic t-berry">${ic(ICONE_CAT[x.categoria] || 'receipt')}</div>
+          <div class="corpo"><div class="t1">${esc(x.desc || x.categoria)}</div><div class="t2">${esc(x.data + ' · ' + x.categoria)}</div></div>
+          <div class="dir"><div class="val num">${brl(x.valor)}</div></div></div>`).join('')).join(''));
+    abrir('sheetLista');
+  }
   function renderInicio() {
     const r = st.dados.resumo;
     const ajuste = repasseAjuste(r); // sobra do repasse da mãe fica com você; falta sai do seu bolso
@@ -233,6 +278,7 @@
     $('kReceber').textContent = brlCurto(totalReceber(r));
     $('kFuturo').textContent = brlCurto(r.comprometidoMeu);
 
+    renderOrcamento();
     const res = st.dados.reservas || [];
     $('blocoReservas').hidden = !res.length;
     $('cardReservas').innerHTML = res.map(x => {
@@ -297,14 +343,28 @@
 
     const a = st.dados.assinaturas || { itens: [], porMes: 0 };
     $('totAssin').textContent = a.itens.length ? 'cerca de ' + brl(a.porMes) + '/mês' : '';
-    $('listaAssin').innerHTML = a.itens.length ? a.itens.map(i => `<div class="item"><div class="ic t-berry">${ic(i.anual ? 'calendar-clock' : 'refresh-cw')}</div>
+    const linhaAssin = i => `<div class="item"><div class="ic t-berry">${ic(i.anual ? 'calendar-clock' : 'refresh-cw')}</div>
         <div class="corpo"><div class="t1">${esc(i.nome)}</div><div class="t2">${i.anual ? 'Anual' + (i.mesRenov ? ', renova em ' + MES_CURTO[i.mesRenov - 1] : ', mês a definir') : 'Mensal' + (i.dia ? ', dia ' + i.dia : '')}${i.pagaCom ? ' · ' + esc(i.pagaCom) : ''}</div></div>
-        <div class="dir"><div class="val num">${i.valor != null ? brl(i.valor) : '–'}</div><div class="t2">${i.anual ? 'por ano' : 'por mês'}</div></div></div>`).join('')
-      : vazio('refresh-cw', 'Nenhuma assinatura ativa.');
+        <div class="dir"><div class="val num">${i.valor != null ? brl(i.valor) : '–'}</div><div class="t2">${i.anual ? 'por ano' : 'por mês'}</div></div></div>`;
+    const mens = a.itens.filter(i => !i.anual), anu = a.itens.filter(i => i.anual);
+    const somaA = l => l.reduce((s, i) => s + (Number(i.valor) || 0), 0);
+    $('listaAssin').innerHTML = !a.itens.length ? vazio('refresh-cw', 'Nenhuma assinatura ativa.')
+      : (mens.length ? `<div class="dia">Mensais · <span class="num">${brl(somaA(mens))}</span> por mês</div>` + mens.map(linhaAssin).join('') : '')
+      + (anu.length ? `<div class="dia">Anuais · <span class="num">${brl(somaA(anu))}</span> por ano (entram como compra no mês da renovação)</div>` + anu.map(linhaAssin).join('') : '');
   }
 
   function renderAnalise() {
     const r = st.dados.resumo;
+    const G = r.grupos || {}, D = r.divisao || {}, base = r.receitas || 0;
+    const NOMES = [['essenciais', 'Essenciais', 'house'], ['naoEssenciais', 'Não essenciais', 'sparkles'], ['investimentos', 'Investimentos', 'piggy-bank']];
+    $('cardDivisao').innerHTML = `<div class="mut" style="font-size:12.5px;margin-bottom:4px">Seus gastos do mês comparados ao que entrou. Meta: ${Math.round((D.essenciais || 0) * 100)}/${Math.round((D.naoEssenciais || 0) * 100)}/${Math.round((D.investimentos || 0) * 100)}.</div>` +
+      NOMES.map(([k, nome, icone]) => {
+        const v = G[k] || 0, pct = base ? v / base * 100 : 0, meta = (D[k] || 0) * 100;
+        const ruim = k === 'investimentos' ? pct < meta : pct > meta;
+        return `<div class="bar-row"><div class="top"><div class="ic t-berry" style="width:30px;height:30px;border-radius:10px;display:grid;place-items:center">${ic(icone, 'sm')}</div>
+          <span class="nome">${nome}</span><b class="num">${brl(v)}</b><span class="mut num" style="font-size:12px;white-space:nowrap">${Math.round(pct)}% · meta ${Math.round(meta)}%</span></div>
+          <div class="barra" style="position:relative"><i data-w="${Math.min(100, Math.max(3, pct))}" ${ruim ? 'style="background:var(--red)"' : ''}></i></div></div>`;
+      }).join('');
     const cats = Object.entries(r.porCategoria || {}).sort((a, b) => b[1] - a[1]);
     const max = cats.length ? cats[0][1] : 1;
     $('cardCategorias').innerHTML = cats.length ? cats.map(([c, v]) => `<div class="bar-row"><div class="top">
@@ -488,6 +548,7 @@
     }
     if (a === 'ver-entradas') return verLista('entradas');
     if (a === 'ver-gastos') return verLista('gastos');
+    if (a === 'ver-livre') return verLivre();
     if (a === 'novo') { if (!st.cfg) return; $('fData').value = $('fData').value || hojeISO(); atualizarDicas(); abrir('sheetNovo'); setTimeout(() => $('fValor').focus(), 350); }
     if (a === 'descartar') return descartarRevisar();
     if (a === 'confirmar-todos') {

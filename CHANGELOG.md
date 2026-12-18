@@ -1,5 +1,11 @@
 # Versões
 
+## Apps Script 2.9.0 (18/12/2026)
+- Aba "Orçamento": médias por categoria e valor livre (com valores diferentes por mês).
+- Valor livre de salário a salário, semanas de segunda a domingo com cota proporcional aos dias, status De boa / Estourou e marcador de onde devia estar hoje.
+- Análise: divisão essenciais / não essenciais / investimentos contra a meta 50/40/10.
+- Assinaturas separadas em mensais e anuais. A "Reserva" da 2.6.0 passa para a aba Orçamento.
+
 ## Apps Script 2.8.0 (18/12/2026)
 - Olho para esconder valores; o app sempre abre com os valores escondidos.
 - Entrou / Meus gastos abrem a lista do mês.

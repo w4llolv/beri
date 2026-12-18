@@ -104,6 +104,16 @@
         <button type="button" class="kpi" data-ir="analise"><div class="ic t-amber"><svg class="i sm"><use href="#i-calendar-clock"/></svg></div><div class="v num" id="kFuturo">–</div><div class="l">Comprometido</div></button>
       </div>
 
+      <div id="blocoLivre" hidden>
+        <div class="sec-tit"><h2>Valor livre</h2><span class="mut" id="livreCiclo" style="font-size:12.5px"></span></div>
+        <button type="button" class="card livre" id="cardLivre" data-acao="ver-livre"></button>
+      </div>
+
+      <div id="blocoMedias" hidden>
+        <div class="sec-tit"><h2>Médias do mês</h2></div>
+        <div class="card" id="cardMedias"></div>
+      </div>
+
       <div id="blocoReservas" hidden>
         <div class="sec-tit"><h2>Reservas do mês</h2></div>
         <div class="card" id="cardReservas"></div>
@@ -139,12 +149,15 @@
       <div class="sec-tit"><h2>No cartão, automático</h2></div>
       <div class="card lista" id="listaCartao"></div>
       <div class="sec-tit"><h2>Assinaturas</h2><span class="mut num" id="totAssin" style="font-size:13px"></span></div>
+      <div class="mut" style="font-size:12.5px;margin:-4px 2px 8px">Serviços que você paga para continuar usando. Cancelou? Desmarque "Ativa" na aba Contas fixas.</div>
       <div class="card lista" id="listaAssin"></div>
     </section>
 
     <!-- ============ ANÁLISE ============ -->
     <section class="view" id="v-analise">
-      <div class="sec-tit" style="margin-top:12px"><h2>Para onde foi o dinheiro</h2></div>
+      <div class="sec-tit" style="margin-top:12px"><h2>Como o dinheiro se dividiu</h2></div>
+      <div class="card" id="cardDivisao"></div>
+      <div class="sec-tit"><h2>Para onde foi o dinheiro</h2></div>
       <div class="card" id="cardCategorias"></div>
       <div class="sec-tit"><h2>Parcelas e compromissos futuros</h2></div>
       <div class="card" id="cardFuturo"></div>
