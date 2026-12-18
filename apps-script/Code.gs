@@ -4,7 +4,7 @@
  * (Extensões > Apps Script). Veja LEIA-ME.md para instalar.
  */
 
-const VERSAO = '2.11.0';
+const VERSAO = '2.12.0';
 // Planilha "Finanças - núcleo (2027)". Usada se o script não estiver dentro da planilha.
 const PLANILHA_ID = '1nklwec4y6T5zAqLTDXaH2NaBAvOel9sDr7cS9Qva_hU';
 
@@ -64,7 +64,7 @@ function onOpen() {
     .addItem('Gerar status do próximo mês', 'gerarStatusProximoMes')
     .addItem('Atualizar contas do mês (depois de editar Contas fixas)', 'atualizarContasDoMes')
     .addSeparator()
-    .addItem('Ajustes da versão 2.11.0 (rodar uma vez)', 'ajustesV250')
+    .addItem('Ajustes da versão 2.12.0 (rodar uma vez)', 'ajustesV250')
     .addSeparator()
     .addItem('Ligar automação (e-mails + Pit Stop)', 'instalarAutomacao')
     .addItem('Rodar automação agora', 'automacaoRodarAgora')
@@ -807,7 +807,7 @@ function getTudo(ano, mes, comConfig) {
     assinaturas: getAssinaturas(),
     reservas: getReservas(ano, mes),
     orcamento: getOrcamento(ano, mes),
-    faturas: getFaturas(),
+    faturas: getFaturas(ano, mes),
     lojas: getLojas(),
   };
   if (comConfig) out.config = getConfig();
@@ -815,40 +815,70 @@ function getTudo(ano, mes, comConfig) {
 }
 
 /**
- * Faturas dos cartões: a próxima a vencer e a seguinte, somando tudo o que foi lançado no cartão
- * (inclusive compras de outras pessoas, porque a fatura vem com tudo).
+ * Faturas dos cartões, olhando o mês escolhido: a fatura "do mês" é a que vence no mês seguinte
+ * (as compras do mês caem nela). Soma tudo o que foi lançado no cartão, inclusive de outras pessoas,
+ * porque a fatura vem com tudo. Vai de 5 faturas antes até 3 depois.
  */
-function getFaturas() {
+function cartoesCredito_() {
   const cc = aba_(ABA.CONTAS);
   const uc = ultimaLinha_(cc, 1);
-  const cartoes = uc >= 2 ? cc.getRange(2, 1, uc - 1, 6).getValues()
+  return uc >= 2 ? cc.getRange(2, 1, uc - 1, 6).getValues()
     .filter(r => r[0] && r[2] === 'Cartão de crédito' && String(r[5]) !== 'Não')
-    .map(r => ({ nome: r[0], fecha: Number(r[3]) || 0, vence: Number(r[4]) || 0 })) : [];
+    .map(r => ({ nome: String(r[0]), fecha: Number(r[3]) || 0, vence: Number(r[4]) || 0 })) : [];
+}
+function fechamentoDa_(venc, c) {
+  // fecha no mês anterior ao vencimento quando o dia de fechamento é maior que o de vencimento
+  return new Date(venc.getFullYear(), venc.getMonth() - (c.fecha > c.vence ? 1 : 0), c.fecha || 1);
+}
+function getFaturas(ano, mes) {
+  const cartoes = cartoesCredito_();
   const sh = aba_(ABA.LANC);
   const ult = ultimaLinha_(sh, 1);
   const v = ult >= 2 ? sh.getRange(2, 1, ult - 1, 19).getValues() : [];
   const hoje = new Date(); const hojeDia = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
+  const ref = (ano || hoje.getFullYear()) * 12 + ((mes || hoje.getMonth() + 1) - 1) + 1;   // mês do vencimento da fatura "do mês"
   return cartoes.map(c => {
     const porVenc = {};
     v.forEach(r => {
-      if (!r[0] || r[3] !== 'Despesa' || r[6] !== c.nome || !(r[17] instanceof Date)) return;
+      if (!r[0] || r[3] !== 'Despesa' || String(r[6]) !== c.nome || !(r[17] instanceof Date)) return;
       const pg = new Date(r[17].getFullYear(), r[17].getMonth(), r[17].getDate());
-      if (pg < hojeDia) return;
-      const k = pg.getTime();
-      const x = porVenc[k] = porVenc[k] || { total: 0, seu: 0, n: 0 };
+      const k = pg.getFullYear() * 12 + pg.getMonth();
+      if (k < ref - 5 || k > ref + 3) return;
+      const x = porVenc[k] = porVenc[k] || { venc: pg, total: 0, seu: 0, n: 0 };
       const val = Number(r[4]) || 0;
       x.total += val; x.n++; if (r[8] === DONO_PADRAO) x.seu += val;
     });
-    const faturas = Object.keys(porVenc).map(Number).sort((a, b) => a - b).slice(0, 2).map(k => {
-      const venc = new Date(k);
-      // fecha no mês anterior ao vencimento quando o dia de fechamento é maior que o de vencimento
-      const fech = new Date(venc.getFullYear(), venc.getMonth() - (c.fecha > c.vence ? 1 : 0), c.fecha || 1);
-      const x = porVenc[k];
-      return { vence: fmt_(venc, 'dd/MM'), fecha: fmt_(fech, 'dd/MM'), fechada: hojeDia > fech,
+    const ks = Object.keys(porVenc).map(Number).sort((a, b) => a - b);
+    const faturas = ks.map(k => {
+      const x = porVenc[k], fech = fechamentoDa_(x.venc, c);
+      return { k: k, venc: fmt_(x.venc, 'yyyy-MM-dd'), vence: fmt_(x.venc, 'dd/MM'), fecha: fmt_(fech, 'dd/MM'),
+        mesNome: MESES_[x.venc.getMonth()] + '/' + String(x.venc.getFullYear()).slice(2),
+        situacao: hojeDia > x.venc ? 'Paga' : hojeDia > fech ? 'Fechada' : 'Aberta',
         total: Math.round(x.total * 100) / 100, seu: Math.round(x.seu * 100) / 100, n: x.n };
     });
-    return { cartao: c.nome, fechaDia: c.fecha, venceDia: c.vence, faturas: faturas };
+    let doMes = faturas.findIndex(f => f.k === ref);
+    if (doMes < 0) doMes = faturas.findIndex(f => f.k > ref);
+    if (doMes < 0) doMes = faturas.length - 1;
+    return { cartao: c.nome, fechaDia: c.fecha, venceDia: c.vence, faturas: faturas, doMes: doMes };
   }).filter(c => c.faturas.length);
+}
+const MESES_ = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
+/** Compras de uma fatura (cartão + data de vencimento 'yyyy-MM-dd'), para a aba Fatura. */
+function getFaturaItens(cartao, vencISO) {
+  const sh = aba_(ABA.LANC);
+  const ult = ultimaLinha_(sh, 1);
+  if (ult < 2) return [];
+  const alvo = fmt_(parseData_(vencISO), 'yyyy-MM-dd');
+  return lerLanc_(sh, ult, COL_LOJA)
+    .filter(r => r[0] && r[3] === 'Despesa' && String(r[6]) === String(cartao) && r[17] instanceof Date && fmt_(r[17], 'yyyy-MM-dd') === alvo)
+    .sort((a, b) => (b[1] instanceof Date ? b[1] : 0) - (a[1] instanceof Date ? a[1] : 0))
+    .map(r => ({
+      id: r[0], compra: r[1] instanceof Date ? fmt_(r[1], 'dd/MM') : '', paga: fmt_(r[17], 'dd/MM'),
+      desc: r[2], tipo: r[3], valor: Number(r[4]) || 0, categoria: r[5], conta: r[6], forma: r[7],
+      dono: r[8], parcela: Number(r[10]) > 1 ? r[9] + '/' + r[10] : '', livre: r[COL_LIVRE - 1] || '', loja: r[COL_LOJA - 1] || '',
+      revisar: /^\[REVISAR/.test(String(r[14] || '')),
+    }));
 }
 
 /** Onde você mais compra (categoria Compras, últimos 12 meses) e a lista de lojas já usadas. */

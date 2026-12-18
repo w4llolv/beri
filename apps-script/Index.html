@@ -83,25 +83,17 @@
         <button type="button" data-acao="mes-prox" aria-label="Próximo mês"><svg class="i sm"><use href="#i-chevron-right"/></svg></button>
       </div>
     </div>
-    <button type="button" class="icon-btn" id="btnOlho" data-acao="olho" aria-label="Mostrar valores"><svg class="i"><use href="#i-eye-off"/></svg></button>
+    <button type="button" class="icon-btn pq" id="btnOlho" data-acao="olho" aria-label="Mostrar valores"><svg class="i"><use href="#i-eye-off"/></svg></button>
+    <button type="button" class="icon-btn mais" data-acao="novo" aria-label="Novo lançamento"><svg class="i"><use href="#i-plus"/></svg></button>
     <button type="button" class="icon-btn" id="btnAtualizar" data-acao="recarregar" aria-label="Atualizar"><svg class="i"><use href="#i-refresh-cw"/></svg></button>
   </header>
 
   <main id="conteudo">
     <!-- ============ INÍCIO ============ -->
     <section class="view ativa" id="v-inicio">
-      <div class="hero">
-        <div class="rot"><svg class="i sm"><use href="#i-wallet"/></svg>Sobra do mês</div>
-        <div class="valor num" id="heroSobra"><small>R$</small>–</div>
-        <div class="linhas">
-          <button type="button" class="mini" data-acao="ver-entradas"><div class="l"><svg class="i sm pos"><use href="#i-arrow-down-left"/></svg>Entrou<svg class="i sm seta"><use href="#i-chevron-right"/></svg></div><div class="v num" id="heroEntrou">–</div></button>
-          <button type="button" class="mini" data-acao="ver-gastos"><div class="l"><svg class="i sm neg"><use href="#i-arrow-up-right"/></svg>Meus gastos<svg class="i sm seta"><use href="#i-chevron-right"/></svg></div><div class="v num" id="heroSaiu">–</div></button>
-        </div>
-      </div>
-      <div class="kpis">
-        <button type="button" class="kpi" data-ir="extrato" data-filtro="credito"><div class="ic t-berry"><svg class="i sm"><use href="#i-credit-card"/></svg></div><div class="v num" id="kFaturas">–</div><div class="l">Faturas</div></button>
-        <button type="button" class="kpi" data-ir="analise"><div class="ic t-blue"><svg class="i sm"><use href="#i-handshake"/></svg></div><div class="v num" id="kReceber">–</div><div class="l">Te devem</div></button>
-        <button type="button" class="kpi" data-ir="analise"><div class="ic t-amber"><svg class="i sm"><use href="#i-calendar-clock"/></svg></div><div class="v num" id="kFuturo">–</div><div class="l">Comprometido</div></button>
+      <div id="blocoFatIni" hidden>
+        <div class="sec-tit" style="margin-top:12px"><h2>Faturas</h2><button type="button" class="link-btn" data-ir="fatura">Ver compras<svg class="i sm"><use href="#i-chevron-right"/></svg></button></div>
+        <div id="fatIni"></div>
       </div>
 
       <div id="blocoLivre" hidden>
@@ -131,6 +123,15 @@
 
     </section>
 
+    <!-- ============ FATURA ============ -->
+    <section class="view" id="v-fatura">
+      <div class="chips" id="fatCartoes"></div>
+      <div class="chips" id="fatMeses"></div>
+      <div class="card fat-resumo" id="fatResumo"></div>
+      <div class="chips" id="fatCats"></div>
+      <div class="card lista" id="fatLista"></div>
+    </section>
+
     <!-- ============ EXTRATO ============ -->
     <section class="view" id="v-extrato">
       <div class="chips" id="filtros"></div>
@@ -140,10 +141,6 @@
     <!-- ============ CONTAS FIXAS ============ -->
     <section class="view" id="v-contas">
       <div class="kpis" id="kpisContas"></div>
-      <div id="blocoFaturas" hidden>
-        <div class="sec-tit"><h2>Faturas dos cartões</h2></div>
-        <div class="card lista" id="cardFaturas"></div>
-      </div>
       <div class="sec-tit"><h2>Pagar (boleto ou Pix)</h2></div>
       <div class="card lista" id="listaContas"></div>
       <div id="blocoReceber" hidden>
@@ -159,7 +156,16 @@
 
     <!-- ============ ANÁLISE ============ -->
     <section class="view" id="v-analise">
-      <div class="sec-tit" style="margin-top:12px"><h2>Como o dinheiro se dividiu</h2></div>
+      <div class="sec-tit" style="margin-top:12px"><h2>Fechamento do mês</h2></div>
+      <div class="hero">
+        <div class="rot"><svg class="i sm"><use href="#i-wallet"/></svg>Sobra do mês (o que entrou menos o que saiu das contas)</div>
+        <div class="valor num" id="heroSobra"><small>R$</small>–</div>
+        <div class="linhas">
+          <button type="button" class="mini" data-acao="ver-entradas"><div class="l"><svg class="i sm pos"><use href="#i-arrow-down-left"/></svg>Entrou<svg class="i sm seta"><use href="#i-chevron-right"/></svg></div><div class="v num" id="heroEntrou">–</div></button>
+          <button type="button" class="mini" data-acao="ver-gastos"><div class="l"><svg class="i sm neg"><use href="#i-arrow-up-right"/></svg>Meus gastos<svg class="i sm seta"><use href="#i-chevron-right"/></svg></div><div class="v num" id="heroSaiu">–</div></button>
+        </div>
+      </div>
+      <div class="sec-tit"><h2>Como o dinheiro se dividiu</h2></div>
       <div class="card" id="cardDivisao"></div>
       <div class="sec-tit"><h2>Para onde foi o dinheiro</h2></div>
       <div class="card" id="cardCategorias"></div>
@@ -189,8 +195,8 @@
   <!-- Barra inferior -->
   <nav class="nav" aria-label="Seções do app">
     <button type="button" class="tab on" data-ir="inicio"><svg class="i"><use href="#i-house"/></svg>Início</button>
+    <button type="button" class="tab" data-ir="fatura"><svg class="i"><use href="#i-credit-card"/></svg>Fatura</button>
     <button type="button" class="tab" data-ir="extrato"><svg class="i"><use href="#i-list"/></svg>Extrato</button>
-    <div class="fab-wrap"><button type="button" class="fab" data-acao="novo" aria-label="Novo lançamento"><svg class="i"><use href="#i-plus"/></svg></button></div>
     <button type="button" class="tab" data-ir="contas"><svg class="i"><use href="#i-calendar-check"/></svg>Contas<span class="ponto" id="pontoContas" hidden></span></button>
     <button type="button" class="tab" data-ir="analise"><svg class="i"><use href="#i-chart-pie"/></svg>Análise</button>
   </nav>

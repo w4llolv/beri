@@ -1,5 +1,12 @@
 # Versões
 
+## Apps Script 2.12.0 (18/12/2026)
+- 5 abas: Início, Fatura, Extrato, Contas, Análise. O + e o olho (menor) foram para o topo.
+- Início: faturas em destaque (Nubank grande, os outros cartões menores), valor livre, médias e contas. A sobra do mês foi para a Análise.
+- Aba Fatura: escolhe o cartão e a fatura (anteriores, atual e próximas), total, seu e de outras pessoas, compras por dia, filtro por categoria e edição com um toque.
+- Extrato: só a movimentação das contas (as compras no crédito estão na aba Fatura).
+- Automação: restaurante no crédito, segunda ou quinta, até R$ 120, vira Almoço trabalho para revisar.
+
 ## Apps Script 2.11.0 (18/12/2026)
 - "Fatura sem detalhe" virou "Faturas" (conta como gasto essencial). Pagar a fatura agora é "Pagamento de fatura" (não conta como gasto).
 - Essenciais: o que não dá para cortar no mês. Transporte (pedágio, estacionamento) passou para não essenciais.

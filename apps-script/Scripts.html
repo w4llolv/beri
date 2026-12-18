@@ -40,7 +40,8 @@
 
   /* ---------- Estado ---------- */
   const hoje = new Date();
-  const st = { ano: hoje.getFullYear(), mes: hoje.getMonth() + 1, cfg: null, dados: null, filtro: 'tudo', tipo: 'Despesa', pagarLinha: null };
+  const st = { ano: hoje.getFullYear(), mes: hoje.getMonth() + 1, cfg: null, dados: null, filtro: 'tudo', tipo: 'Despesa', pagarLinha: null,
+    fat: { cartao: '', k: null, cat: '' }, fatItens: {} };
 
   /* ---------- Tela de abertura ---------- */
   const FRASES = ['Içando as velas…', 'Contando os berries…', 'Conferindo o mapa do tesouro…', 'Somando as faturas…', 'Separando o que é seu do que é dos outros…', 'Quase lá, marujo…'];
@@ -98,7 +99,7 @@
   }
 
   /* ---------- Render ---------- */
-  function renderTudo() { renderRevisar(); renderInicio(); renderExtrato(); renderContas(); renderAnalise(); }
+  function renderTudo() { st.fatItens = {}; renderRevisar(); renderInicio(); renderFatura(); renderExtrato(); renderContas(); renderAnalise(); }
 
   /* ---------- Para revisar (lançamentos automáticos) ---------- */
   function renderRevisar() {
@@ -124,7 +125,7 @@
   }
   /** Editar qualquer lançamento (tocar no extrato ou nas listas): corrigir categoria e lembrar. */
   function abrirEditar(id) {
-    const todos = (st.dados.lancamentos || []).concat(st.dados.resumo.itens.entradas, st.dados.resumo.itens.gastos);
+    const todos = (st.dados.lancamentos || []).concat(...Object.values(st.fatItens || {}), st.dados.resumo.itens.entradas, st.dados.resumo.itens.gastos);
     const x = todos.find(y => String(y.id) === String(id));
     if (!x || !st.cfg) return;
     fechar();
@@ -162,12 +163,71 @@
         <div class="barra"><i data-w="${Math.max(3, x.total / max * 100)}"></i></div>
         <div class="mut" style="font-size:12.5px;margin-top:6px">${x.vezes} ${x.vezes === 1 ? 'compra' : 'compras'}</div></div>`).join('');
   }
-  function renderFaturas() {
+  /* ---------- Faturas (Início e aba Fatura) ---------- */
+  const SIT_BADGE = { Aberta: 'terc', Fechada: 'pend', Paga: 'pago' };
+  function fatDoMes(c) { return c.faturas[c.doMes] || c.faturas[c.faturas.length - 1]; }
+  function renderFatIni() {
     const F = st.dados.faturas || [];
-    $('blocoFaturas').hidden = !F.length;
-    $('cardFaturas').innerHTML = F.map(c => `<div class="dia">${esc(c.cartao)} · fecha dia ${c.fechaDia}, vence dia ${c.venceDia}</div>` + c.faturas.map(f => `<div class="item"><div class="ic ${f.fechada ? 't-amber' : 't-berry'}">${ic('credit-card')}</div>
-        <div class="corpo"><div class="t1">Vence ${esc(f.vence)}</div><div class="t2">${f.fechada ? 'fechou' : 'fecha'} ${esc(f.fecha)} · ${f.n} ${f.n === 1 ? 'item' : 'itens'}${f.total - f.seu > 0.004 ? ' · seu <span class="num">' + brl(f.seu) + '</span>' : ''}</div></div>
-        <div class="dir"><div class="val num">${brl(f.total)}</div><div class="t2"><span class="badge ${f.fechada ? 'pend' : 'terc'}">${f.fechada ? 'Fechada' : 'Aberta'}</span></div></div></div>`).join('')).join('');
+    $('blocoFatIni').hidden = !F.length;
+    if (!F.length) return;
+    // Nubank em destaque; os outros cartões menores
+    const ordem = F.slice().sort((a, b) => (/nubank/i.test(b.cartao) ? 1 : 0) - (/nubank/i.test(a.cartao) ? 1 : 0) || fatDoMes(b).total - fatDoMes(a).total);
+    const [p, ...resto] = ordem;
+    const f = fatDoMes(p), ant = p.faturas[p.faturas.indexOf(f) - 1];
+    const terc = f.total - f.seu;
+    const comp = ant ? Math.min(100, f.total / Math.max(ant.total, 1) * 100) : 0;
+    const nome = c => c.replace(/ cartão$/i, '');
+    $('fatIni').innerHTML = `<button type="button" class="card fat-dest" data-acao="ir-fatura" data-cartao="${esc(p.cartao)}">
+        <div class="topo"><span class="mut">${esc(nome(p.cartao))} · vence ${esc(f.vence)}</span><span class="badge ${SIT_BADGE[f.situacao]}">${f.situacao}</span></div>
+        <b class="num grande">${brl(f.total)}</b>
+        <div class="mut sub">${f.situacao === 'Aberta' ? 'fecha' : 'fechou'} ${esc(f.fecha)} · ${f.n} ${f.n === 1 ? 'compra' : 'compras'}${terc > 0.004 ? ' · seu <span class="num">' + brl(f.seu) + '</span>' : ''}</div>
+        ${ant ? `<div class="barra" style="margin-top:10px"><i style="width:${Math.max(3, comp)}%;${f.total > ant.total ? 'background:var(--amber)' : ''}"></i></div>
+        <div class="mut sub">fatura anterior, de ${esc(ant.mesNome)}: <span class="num">${brl(ant.total)}</span></div>` : ''}
+      </button>` + (resto.length ? `<div class="fat-minis">${resto.map(c => { const g = fatDoMes(c); return `<button type="button" class="card fat-mini" data-acao="ir-fatura" data-cartao="${esc(c.cartao)}">
+        <div class="mut">${esc(nome(c.cartao))}</div><b class="num">${brl(g.total)}</b>
+        <div class="mut pq">${g.seu < 0.005 ? 'só de outras pessoas' : g.total - g.seu > 0.004 ? 'seu <span class="num">' + brl(g.seu) + '</span>' : 'vence ' + esc(g.vence)}</div></button>`; }).join('')}</div>` : '');
+  }
+  function renderFatura() {
+    const F = st.dados.faturas || [];
+    if (!F.length) { $('fatCartoes').innerHTML = ''; $('fatMeses').innerHTML = ''; $('fatCats').innerHTML = ''; $('fatResumo').innerHTML = ''; $('fatLista').innerHTML = vazio('credit-card', 'Nenhuma compra no cartão por aqui.'); return; }
+    let c = F.find(x => x.cartao === st.fat.cartao);
+    if (!c) { c = F.find(x => /nubank/i.test(x.cartao)) || F[0]; st.fat.cartao = c.cartao; st.fat.k = null; }
+    let f = c.faturas.find(x => x.k === st.fat.k);
+    if (!f) { f = fatDoMes(c); st.fat.k = f.k; st.fat.cat = ''; }
+    $('fatCartoes').innerHTML = F.map(x => `<button type="button" class="chip ${x.cartao === c.cartao ? 'on' : ''}" data-acao="fat-cartao" data-cartao="${esc(x.cartao)}">${esc(x.cartao.replace(/ cartão$/i, ''))}</button>`).join('');
+    $('fatMeses').innerHTML = c.faturas.map(x => `<button type="button" class="chip ${x.k === f.k ? 'on' : ''}" data-acao="fat-mes" data-k="${x.k}">${esc(x.mesNome)}<span class="mut"> ${x.situacao === 'Paga' ? '✓' : x.situacao === 'Fechada' ? '•' : ''}</span></button>`).join('');
+    requestAnimationFrame(() => { const box = $('fatMeses'), on = box.querySelector('.on'); if (on) box.scrollLeft = on.offsetLeft - box.clientWidth / 2 + on.clientWidth / 2; });
+    const terc = f.total - f.seu;
+    $('fatResumo').innerHTML = `<div class="topo"><span class="mut">Vence ${esc(f.vence)} · ${f.situacao === 'Aberta' ? 'fecha' : 'fechou'} ${esc(f.fecha)}</span><span class="badge ${SIT_BADGE[f.situacao]}">${f.situacao}</span></div>
+      <b class="num grande">${brl(f.total)}</b>
+      <div class="mut sub">${f.n} ${f.n === 1 ? 'lançamento' : 'lançamentos'}${terc > 0.004 ? ' · seu <span class="num">' + brl(f.seu) + '</span> · de outras pessoas <span class="num">' + brl(terc) + '</span>' : ''}</div>`;
+    const chave = c.cartao + '|' + f.venc;
+    const itens = st.fatItens[chave];
+    if (!itens) {
+      $('fatCats').innerHTML = '';
+      $('fatLista').innerHTML = '<div class="esq" style="height:64px;margin:12px"></div><div class="esq" style="height:64px;margin:12px"></div>';
+      chamar('getFaturaItens', [c.cartao, f.venc]).then(l => { st.fatItens[chave] = l; if (st.fat.cartao === c.cartao && st.fat.k === f.k) renderFatura(); })
+        .catch(e => { $('fatLista').innerHTML = vazio('circle-alert', esc(msgErro(e))); });
+      return;
+    }
+    const porCat = {};
+    itens.forEach(x => { const k = x.categoria || 'Sem categoria'; porCat[k] = (porCat[k] || 0) + x.valor; });
+    const cats = Object.entries(porCat).sort((a, b) => b[1] - a[1]);
+    if (st.fat.cat && !porCat[st.fat.cat]) st.fat.cat = '';
+    $('fatCats').innerHTML = cats.length > 1 ? `<button type="button" class="chip ${!st.fat.cat ? 'on' : ''}" data-acao="fat-cat" data-cat="">Todas</button>` +
+      cats.map(([k, v]) => `<button type="button" class="chip ${st.fat.cat === k ? 'on' : ''}" data-acao="fat-cat" data-cat="${esc(k)}">${esc(k)}<span class="mut num"> ${brlCurto(v).replace('R$ ', '')}</span></button>`).join('') : '';
+    const lista = itens.filter(x => !st.fat.cat || (x.categoria || 'Sem categoria') === st.fat.cat);
+    if (!lista.length) { $('fatLista').innerHTML = vazio('credit-card', 'Nenhuma compra nesta fatura.'); return; }
+    const tot = lista.reduce((s, x) => s + x.valor, 0);
+    let html = st.fat.cat ? `<div class="dia">${esc(st.fat.cat)} · <span class="num">${brl(tot)}</span> · ${lista.length} ${lista.length === 1 ? 'compra' : 'compras'}</div>` : '', dia = null;
+    lista.forEach(x => {
+      if (!st.fat.cat && x.compra !== dia) { dia = x.compra; html += `<div class="dia">Compra em ${esc(dia || '–')}</div>`; }
+      const sub = [st.fat.cat ? x.compra : '', x.categoria || 'Sem categoria', x.loja, x.parcela ? 'parcela ' + x.parcela : ''].filter(Boolean).join(' · ');
+      html += `<div class="item" data-lanc="${esc(x.id)}"><div class="ic ${x.dono !== EU ? 't-blue' : 't-berry'}">${ic(ICONE_CAT[x.categoria] || 'receipt')}</div>
+        <div class="corpo"><div class="t1">${esc(x.desc || x.categoria || 'Sem descrição')}</div><div class="t2">${esc(sub)}</div></div>
+        <div class="dir"><div class="val num">${brl(x.valor)}</div><div class="t2">${x.dono !== EU ? '<span class="badge terc">' + esc(x.dono) + '</span>' : x.revisar ? '<span class="badge pend">revisar</span>' : ''}</div></div></div>`;
+    });
+    $('fatLista').innerHTML = html;
   }
   function verLista(qual, cat) {
     const r = st.dados.resumo, it = ((r.itens || {})[qual] || []).filter(x => !cat || (x.categoria || 'Sem categoria') === cat);
@@ -348,10 +408,7 @@
     $('heroSobra').className = 'valor num ' + (sobra < 0 ? 'neg' : '');
     $('heroEntrou').textContent = brl(r.receitas);
     $('heroSaiu').textContent = brl(r.despesasMinhas);
-    const kpi = v => '<small>R$</small>' + brlCurto(v).replace('R$ ', '');
-    $('kFaturas').innerHTML = kpi(r.faturas);
-    $('kReceber').innerHTML = kpi(totalReceber(r));
-    $('kFuturo').innerHTML = kpi(r.comprometidoMeu);
+    renderFatIni();
 
     renderOrcamento();
     const res = st.dados.reservas || [];
@@ -377,14 +434,15 @@
 
   }
 
-  const FILTROS = [['tudo', 'Tudo'], ['meus', 'Meus gastos'], ['outros', 'Sem categoria'], ['credito', 'Cartão'], ['entradas', 'Entradas'], ['terceiros', 'Terceiros']];
+  // O Extrato mostra só a movimentação das contas; as compras no crédito ficam na aba Fatura.
+  const FILTROS = [['tudo', 'Tudo'], ['meus', 'Meus gastos'], ['outros', 'Sem categoria'], ['entradas', 'Entradas'], ['terceiros', 'Terceiros']];
   const FILTRO_FN = {
     tudo: () => true, meus: x => x.tipo === 'Despesa' && x.dono === EU, credito: x => x.forma === 'Crédito',
     entradas: x => x.tipo === 'Receita' || x.tipo === 'Reembolso de terceiro', terceiros: x => x.dono !== EU,
     outros: x => x.tipo === 'Despesa' && (!x.categoria || x.categoria === 'Outros'),
   };
   function renderExtrato() {
-    const l = st.dados.lancamentos || [];
+    const l = (st.dados.lancamentos || []).filter(x => x.forma !== 'Crédito');
     const f = FILTRO_FN[st.filtro] || FILTRO_FN.tudo;
     const lista = l.filter(f);
     $('filtros').innerHTML = FILTROS.map(([k, t]) => `<button type="button" class="chip ${st.filtro === k ? 'on' : ''}" data-filtro="${k}">${t}<span class="mut"> ${l.filter(FILTRO_FN[k]).length}</span></button>`).join('');
@@ -398,7 +456,6 @@
   }
 
   function renderContas() {
-    renderFaturas();
     const todas = st.dados.status || [];
     const soma = a => a.reduce((s, c) => s + (Number(c.valor) || 0), 0);
     const pagar = todas.filter(c => c.modo === 'Boleto/Pix');
@@ -505,8 +562,10 @@
     document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.ir === tela));
     window.scrollTo({ top: 0 });
     if (tela === 'analise' && st.dados) renderAnalise();
+    if (tela === 'fatura' && st.dados) renderFatura();
   }
   function mudarMes(d) {
+    st.fat.k = null;
     st.mes += d;
     if (st.mes < 1) { st.mes = 12; st.ano--; } if (st.mes > 12) { st.mes = 1; st.ano++; }
     carregar(false);
@@ -641,6 +700,10 @@
     if (a === 'ver-entradas') return verLista('entradas');
     if (a === 'ver-gastos') return verLista('gastos');
     if (a === 'ver-livre') { const s = ev.target.closest('[data-sem]'); return verLivre(s ? s.dataset.sem : ''); }
+    if (a === 'ir-fatura') { st.fat.cartao = el.dataset.cartao; st.fat.k = null; renderFatura(); return ir('fatura'); }
+    if (a === 'fat-cartao') { st.fat.cartao = el.dataset.cartao; st.fat.k = null; return renderFatura(); }
+    if (a === 'fat-mes') { st.fat.k = Number(el.dataset.k); st.fat.cat = ''; return renderFatura(); }
+    if (a === 'fat-cat') { st.fat.cat = el.dataset.cat; return renderFatura(); }
     if (a === 'ver-grupo') return verGrupo(el.dataset.grupo, el.dataset.nome);
     if (a === 'ver-repasse') return verRepasse(el.dataset.quem);
     if (a === 'ver-cat') return verLista('gastos', el.dataset.cat);
