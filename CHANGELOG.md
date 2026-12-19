@@ -1,5 +1,14 @@
 # Versões
 
+## Apps Script 2.14.0 (19/12/2026)
+- Fatura: as compras vêm junto com os dados do mês (antes a lista podia não aparecer). Se não carregar, o app avisa.
+- Fatura do PicPay aparece sempre, com o aviso quando nada nela é seu.
+- Cores dos bancos: Nubank roxo, Itaú azul, PicPay verde, XP cinza (reservada), Caixa laranja.
+- Topo mais limpo: só o olho e o menu. O menu tem Novo lançamento, Atualizar dados, Dinheiro guardado, Metas e investimentos (em breve), Imposto de renda (em breve) e Abrir a planilha.
+- Puxar a tela para baixo atualiza os dados.
+- Análise: "Saldo do mês" (e do ano) conta todo o dinheiro que entrou e saiu, inclusive o de outras pessoas. O que você tirou do bolso para cobrir as contas da mãe aparece em "Para onde foi" como "Ajuda à mãe".
+- Dinheiro guardado saiu da Análise e foi para o menu: mostra onde está, quanto rende, o da sua mãe à parte (só controle) e deixa anotar um saldo novo pelo app (coluna E "Rendimento" na aba Patrimônio).
+
 ## Apps Script 2.13.0 (18/12/2026)
 - Análise com Mês e Ano.
 - Mês: sobra (entrou menos saiu das contas), 50/40/10 dos seus gastos do mês comparado ao salário líquido, para onde foi o dinheiro, parcelas futuras empilhadas por cartão (com filtro), conta da mãe, quem te deve e dinheiro guardado.

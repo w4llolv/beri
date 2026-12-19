@@ -4,7 +4,7 @@
  * (Extensões > Apps Script). Veja LEIA-ME.md para instalar.
  */
 
-const VERSAO = '2.13.0';
+const VERSAO = '2.14.0';
 // Planilha "Finanças - núcleo (2027)". Usada se o script não estiver dentro da planilha.
 const PLANILHA_ID = '1nklwec4y6T5zAqLTDXaH2NaBAvOel9sDr7cS9Qva_hU';
 
@@ -64,7 +64,7 @@ function onOpen() {
     .addItem('Gerar status do próximo mês', 'gerarStatusProximoMes')
     .addItem('Atualizar contas do mês (depois de editar Contas fixas)', 'atualizarContasDoMes')
     .addSeparator()
-    .addItem('Ajustes da versão 2.13.0 (rodar uma vez)', 'ajustesV250')
+    .addItem('Ajustes da versão 2.14.0 (rodar uma vez)', 'ajustesV250')
     .addSeparator()
     .addItem('Ligar automação (e-mails + Pit Stop)', 'instalarAutomacao')
     .addItem('Rodar automação agora', 'automacaoRodarAgora')
@@ -133,6 +133,7 @@ function getConfig() {
     etiquetas: lista_('Etiqueta fiscal'),
     hoje: fmt_(new Date()),
     versao: VERSAO,
+    planilhaUrl: ss_().getUrl(),
     donoReembolso: DONO_REEMBOLSO, etiquetaReembolso: ETIQUETA_REEMBOLSO,
   };
 }
@@ -628,6 +629,11 @@ function getGastosMes(ano, mes) {
   return out;
 }
 
+const CAT_AJUDA_MAE = 'Ajuda à mãe';
+/** O que você tirou do seu bolso para cobrir as contas de quem manda um valor fixo (ex.: mãe). */
+function ajudaRepasse_(r) {
+  return Math.round(Object.values(r.repasse || {}).reduce((s, x) => s + Math.max(0, x.pago - x.recebido), 0) * 100) / 100;
+}
 /** Fechamento do ano: caixa (entrou x saiu das contas) e seus gastos, mês a mês. */
 function getAno(ano) {
   const sh = aba_(ABA.LANC);
@@ -640,12 +646,14 @@ function getAno(ano) {
   for (let m = 1; m <= 12; m++) {
     if (ano > hoje.getFullYear() || (ano === hoje.getFullYear() && m > hoje.getMonth() + 1)) break;
     const r = getResumo(ano, m);
-    const aj = Object.values(r.repasse || {}).reduce((s, x) => s + x.recebido - x.pago, 0);
+    const ajuda = ajudaRepasse_(r);
     const g = resumoGastos_(gastosDoCiclo_(v, cicloDoMes_(ano, m, v)), base);
     Object.keys(g.porCategoria).forEach(k => { porCategoria[k] = (porCategoria[k] || 0) + g.porCategoria[k]; });
+    if (ajuda > 0) porCategoria[CAT_AJUDA_MAE] = (porCategoria[CAT_AJUDA_MAE] || 0) + ajuda;
     Object.keys(g.grupos).forEach(k => { grupos[k] += g.grupos[k]; });
-    meses.push({ mes: m, entrou: Math.round(r.receitas * 100) / 100, saiu: Math.round((r.despesasMinhas - aj) * 100) / 100,
-      gastos: g.total });
+    // saldo do mês: todo o dinheiro que entrou e saiu das suas contas, inclusive o de outras pessoas
+    meses.push({ mes: m, entrou: Math.round((r.receitas + r.reembolsos) * 100) / 100, saiu: Math.round((r.despesasMinhas + r.despesasTerceiros) * 100) / 100,
+      gastos: g.total, ajuda: ajuda });
   }
   const soma = k => Math.round(meses.reduce((s, x) => s + x[k], 0) * 100) / 100;
   let guardado = null;
@@ -807,7 +815,7 @@ function getResumo(ano, mes) {
   const out = {
     receitas: 0, despesasMinhas: 0, despesasTerceiros: 0, reembolsos: 0, faturas: 0,
     porCategoria: {}, aReceber: {}, comprometidoMeu: 0, comprometidoTerceiros: 0,
-    porMesFuturo: {}, ultimos: [], repasse: {}, itens: { entradas: [], gastos: [] },
+    porMesFuturo: {}, ultimos: [], repasse: {}, itens: { entradas: [], gastos: [], saidas: [] },
     grupos: { essenciais: 0, naoEssenciais: 0, investimentos: 0 }, divisao: DIVISAO_PADRAO,
     receberMes: {}, pagamentosFatura: 0, futuroCartao: {},
   };
@@ -859,10 +867,11 @@ function getResumo(ano, mes) {
       ref = new Date(pag.getFullYear(), pag.getMonth() + 1, 1, 12);
     }
     if (ref.getFullYear() !== ano || ref.getMonth() !== mes - 1) return;
-    const item = () => ({ id: id, data: fmt_(dCompra instanceof Date ? dCompra : pag, 'dd/MM'), desc: desc, valor: val, categoria: cat, conta: conta, grupo: grupoDaCategoria_(cat), loja: r[COL_LOJA - 1] || '' });
+    const item = () => ({ id: id, data: fmt_(dCompra instanceof Date ? dCompra : pag, 'dd/MM'), desc: desc, valor: val, categoria: cat, conta: conta, grupo: grupoDaCategoria_(cat), loja: r[COL_LOJA - 1] || '', dono: String(dono || '') });
     if (tipo === 'Receita') { out.receitas += val; out.itens.entradas.push(item()); }
     if (tipo === 'Despesa' && meu) out.itens.gastos.push(item());
-    if (tipo === 'Reembolso de terceiro') out.reembolsos += val;
+    if (tipo === 'Despesa') out.itens.saidas.push(item());
+    if (tipo === 'Reembolso de terceiro') { out.reembolsos += val; out.itens.entradas.push(item()); }
     if (tipo === 'Despesa') {
       if (meu) {
         out.despesasMinhas += val;
@@ -922,7 +931,7 @@ function getFaturas(ano, mes) {
   const cartoes = cartoesCredito_();
   const sh = aba_(ABA.LANC);
   const ult = ultimaLinha_(sh, 1);
-  const v = ult >= 2 ? sh.getRange(2, 1, ult - 1, 19).getValues() : [];
+  const v = ult >= 2 ? lerLanc_(sh, ult, COL_LOJA) : [];
   const hoje = new Date(); const hojeDia = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
   const ref = (ano || hoje.getFullYear()) * 12 + ((mes || hoje.getMonth() + 1) - 1) + 1;   // mês do vencimento da fatura "do mês"
   return cartoes.map(c => {
@@ -932,9 +941,10 @@ function getFaturas(ano, mes) {
       const pg = new Date(r[17].getFullYear(), r[17].getMonth(), r[17].getDate());
       const k = pg.getFullYear() * 12 + pg.getMonth();
       if (k < ref - 5 || k > ref + 3) return;
-      const x = porVenc[k] = porVenc[k] || { venc: pg, total: 0, seu: 0, n: 0 };
+      const x = porVenc[k] = porVenc[k] || { venc: pg, total: 0, seu: 0, n: 0, linhas: [] };
       const val = Number(r[4]) || 0;
       x.total += val; x.n++; if (r[8] === DONO_PADRAO) x.seu += val;
+      x.linhas.push(r);
     });
     const ks = Object.keys(porVenc).map(Number).sort((a, b) => a - b);
     const faturas = ks.map(k => {
@@ -942,7 +952,7 @@ function getFaturas(ano, mes) {
       return { k: k, venc: fmt_(x.venc, 'yyyy-MM-dd'), vence: fmt_(x.venc, 'dd/MM'), fecha: fmt_(fech, 'dd/MM'),
         mesNome: MESES_[x.venc.getMonth()] + '/' + String(x.venc.getFullYear()).slice(2),
         situacao: hojeDia > x.venc ? 'Paga' : hojeDia > fech ? 'Fechada' : 'Aberta',
-        total: Math.round(x.total * 100) / 100, seu: Math.round(x.seu * 100) / 100, n: x.n };
+        total: Math.round(x.total * 100) / 100, seu: Math.round(x.seu * 100) / 100, n: x.n, itens: itensFatura_(x.linhas) };
     });
     let doMes = faturas.findIndex(f => f.k === ref);
     if (doMes < 0) doMes = faturas.findIndex(f => f.k > ref);
@@ -952,21 +962,44 @@ function getFaturas(ano, mes) {
 }
 const MESES_ = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 
+/** Anota o saldo de um lugar onde o dinheiro está guardado (aba Patrimônio), com a data de hoje. */
+function salvarSaldo(d) {
+  const sh = ss_().getSheetByName('Patrimônio');
+  if (!sh) throw new Error('A aba Patrimônio não existe. Rode Beri > Ajustes da versão 2.14.0.');
+  const onde = String(d && d.onde || '').trim();
+  const saldo = Number(d && d.saldo);
+  if (!onde) throw new Error('Diga onde o dinheiro está.');
+  if (!(saldo >= 0)) throw new Error('Informe o saldo.');
+  if (sh.getMaxColumns() < 5) sh.insertColumnsAfter(sh.getMaxColumns(), 5 - sh.getMaxColumns());
+  if (!sh.getRange(1, 5).getValue()) sh.getRange(1, 5).setValue('Rendimento').setBackground('#1F3864').setFontColor('#FFFFFF').setFontWeight('bold');
+  const hoje = new Date();
+  sh.appendRow([new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate()), onde, Math.round(saldo * 100) / 100,
+    String(d.dono || DONO_PADRAO), String(d.rendimento || '').trim()]);
+  return true;
+}
+/** Compras da fatura já prontas para a tela: só texto, número e sim/não (nada de Date, que o google.script.run não devolve). */
+function itensFatura_(linhas) {
+  try {
+    return linhas.slice()
+      .sort((a, b) => (b[1] instanceof Date ? b[1].getTime() : 0) - (a[1] instanceof Date ? a[1].getTime() : 0))
+      .map(r => ({
+        id: String(r[0]), compra: r[1] instanceof Date ? fmt_(r[1], 'dd/MM') : '', paga: r[17] instanceof Date ? fmt_(r[17], 'dd/MM') : '',
+        desc: String(r[2] || ''), tipo: String(r[3] || ''), valor: Number(r[4]) || 0, categoria: String(r[5] || ''), conta: String(r[6] || ''),
+        forma: String(r[7] || ''), dono: String(r[8] || ''), parcela: Number(r[10]) > 1 ? String(r[9]) + '/' + String(r[10]) : '',
+        livre: r[COL_LIVRE - 1] instanceof Date ? '' : String(r[COL_LIVRE - 1] || ''), loja: r[COL_LOJA - 1] instanceof Date ? '' : String(r[COL_LOJA - 1] || ''),
+        revisar: /^\[REVISAR/.test(String(r[14] || '')),
+      }));
+  } catch (e) { return null; }   // a tela busca pela getFaturaItens
+}
 /** Compras de uma fatura (cartão + data de vencimento 'yyyy-MM-dd'), para a aba Fatura. */
 function getFaturaItens(cartao, vencISO) {
   const sh = aba_(ABA.LANC);
   const ult = ultimaLinha_(sh, 1);
   if (ult < 2) return [];
   const alvo = fmt_(parseData_(vencISO), 'yyyy-MM-dd');
-  return lerLanc_(sh, ult, COL_LOJA)
-    .filter(r => r[0] && r[3] === 'Despesa' && String(r[6]) === String(cartao) && r[17] instanceof Date && fmt_(r[17], 'yyyy-MM-dd') === alvo)
-    .sort((a, b) => (b[1] instanceof Date ? b[1] : 0) - (a[1] instanceof Date ? a[1] : 0))
-    .map(r => ({
-      id: r[0], compra: r[1] instanceof Date ? fmt_(r[1], 'dd/MM') : '', paga: fmt_(r[17], 'dd/MM'),
-      desc: r[2], tipo: r[3], valor: Number(r[4]) || 0, categoria: r[5], conta: r[6], forma: r[7],
-      dono: r[8], parcela: Number(r[10]) > 1 ? r[9] + '/' + r[10] : '', livre: r[COL_LIVRE - 1] || '', loja: r[COL_LOJA - 1] || '',
-      revisar: /^\[REVISAR/.test(String(r[14] || '')),
-    }));
+  const linhas = lerLanc_(sh, ult, COL_LOJA)
+    .filter(r => r[0] && r[3] === 'Despesa' && String(r[6]) === String(cartao) && r[17] instanceof Date && fmt_(r[17], 'yyyy-MM-dd') === alvo);
+  return itensFatura_(linhas) || [];
 }
 
 /** Onde você mais compra (categoria Compras, últimos 12 meses) e a lista de lojas já usadas. */

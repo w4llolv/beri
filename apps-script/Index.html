@@ -84,9 +84,9 @@
       </div>
     </div>
     <button type="button" class="icon-btn pq" id="btnOlho" data-acao="olho" aria-label="Mostrar valores"><svg class="i"><use href="#i-eye-off"/></svg></button>
-    <button type="button" class="icon-btn mais" data-acao="novo" aria-label="Novo lançamento"><svg class="i"><use href="#i-plus"/></svg></button>
-    <button type="button" class="icon-btn" id="btnAtualizar" data-acao="recarregar" aria-label="Atualizar"><svg class="i"><use href="#i-refresh-cw"/></svg></button>
+    <button type="button" class="icon-btn" id="btnMenu" data-acao="menu" aria-label="Menu"><svg class="i"><use href="#i-ellipsis"/></svg></button>
   </header>
+  <div class="puxar" id="puxar" aria-hidden="true"><svg class="i sm"><use href="#i-refresh-cw"/></svg></div>
 
   <main id="conteudo">
     <!-- ============ INÍCIO ============ -->
@@ -159,13 +159,13 @@
       <div class="chips" id="anaModo"><button type="button" class="chip on" data-acao="ana-modo" data-modo="mes">Mês</button><button type="button" class="chip" data-acao="ana-modo" data-modo="ano">Ano</button></div>
       <div id="anaAno" hidden></div>
       <div id="anaMes">
-      <div class="sec-tit" style="margin-top:6px"><h2>Fechamento do mês</h2><span class="mut" style="font-size:12.5px">entrou − saiu das contas</span></div>
+      <div class="sec-tit" style="margin-top:6px"><h2>Fechamento do mês</h2><span class="mut" style="font-size:12.5px">tudo o que entrou e saiu</span></div>
       <div class="hero">
-        <div class="rot"><svg class="i sm"><use href="#i-wallet"/></svg>Sobra do mês</div>
+        <div class="rot"><svg class="i sm"><use href="#i-wallet"/></svg>Saldo do mês</div>
         <div class="valor num" id="heroSobra"><small>R$</small>–</div>
         <div class="linhas">
           <button type="button" class="mini" data-acao="ver-entradas"><div class="l"><svg class="i sm pos"><use href="#i-arrow-down-left"/></svg>Entrou<svg class="i sm seta"><use href="#i-chevron-right"/></svg></div><div class="v num" id="heroEntrou">–</div></button>
-          <button type="button" class="mini" data-acao="ver-gastos"><div class="l"><svg class="i sm neg"><use href="#i-arrow-up-right"/></svg>Saiu<svg class="i sm seta"><use href="#i-chevron-right"/></svg></div><div class="v num" id="heroSaiu">–</div></button>
+          <button type="button" class="mini" data-acao="ver-saidas"><div class="l"><svg class="i sm neg"><use href="#i-arrow-up-right"/></svg>Saiu<svg class="i sm seta"><use href="#i-chevron-right"/></svg></div><div class="v num" id="heroSaiu">–</div></button>
         </div>
       </div>
       <div class="sec-tit"><h2>Como o dinheiro se divide</h2><span class="mut" id="gastosCiclo" style="font-size:12.5px"></span></div>
@@ -184,8 +184,6 @@
       </div>
       <div class="sec-tit"><h2>Quem te deve</h2></div>
       <div class="card lista" id="cardReceber"></div>
-      <div class="sec-tit"><h2>Dinheiro guardado</h2></div>
-      <div class="card lista" id="cardGuardado"></div>
       </div>
       <div class="versao">Beri Finanças · v<?= versao ?></div>
     </section>
@@ -291,6 +289,44 @@
     <header><h3 id="tLista">Entradas</h3><button type="button" class="fechar" data-fechar aria-label="Fechar"><svg class="i"><use href="#i-x"/></svg></button></header>
     <div class="mut" id="listaResumo" style="font-size:13px;margin-bottom:10px"></div>
     <div class="card lista" id="listaItens"></div>
+  </section>
+
+  <!-- ============ FOLHA: menu ============ -->
+  <section class="sheet" id="sheetMenu" role="dialog" aria-modal="true" aria-labelledby="tMenu">
+    <div class="alca"></div>
+    <header><h3 id="tMenu">Menu</h3><button type="button" class="fechar" data-fechar aria-label="Fechar"><svg class="i"><use href="#i-x"/></svg></button></header>
+    <div class="card lista menu">
+      <button type="button" class="item" data-acao="novo"><div class="ic t-berry"><svg class="i"><use href="#i-plus"/></svg></div><div class="corpo"><div class="t1">Novo lançamento</div><div class="t2">gasto, entrada, reembolso ou transferência</div></div></button>
+      <button type="button" class="item" data-acao="recarregar"><div class="ic t-blue"><svg class="i"><use href="#i-refresh-cw"/></svg></div><div class="corpo"><div class="t1">Atualizar dados</div><div class="t2">ou puxe a tela para baixo</div></div></button>
+      <button type="button" class="item" data-acao="ver-guardado"><div class="ic t-green"><svg class="i"><use href="#i-piggy-bank"/></svg></div><div class="corpo"><div class="t1">Dinheiro guardado</div><div class="t2">onde está e quanto rende</div></div><svg class="i sm seta"><use href="#i-chevron-right"/></svg></button>
+      <button type="button" class="item" data-acao="em-breve" data-nome="Metas e investimentos"><div class="ic t-amber"><svg class="i"><use href="#i-trending-up"/></svg></div><div class="corpo"><div class="t1">Metas e investimentos</div><div class="t2">em criação</div></div><span class="badge pend">em breve</span></button>
+      <button type="button" class="item" data-acao="em-breve" data-nome="Imposto de renda"><div class="ic t-amber"><svg class="i"><use href="#i-landmark"/></svg></div><div class="corpo"><div class="t1">Imposto de renda</div><div class="t2">em criação</div></div><span class="badge pend">em breve</span></button>
+      <button type="button" class="item" data-acao="abrir-planilha"><div class="ic t-blue"><svg class="i"><use href="#i-list"/></svg></div><div class="corpo"><div class="t1">Abrir a planilha</div><div class="t2">Google Sheets</div></div></button>
+    </div>
+    <div class="versao" style="padding-bottom:6px">Beri Finanças · v<?= versao ?></div>
+  </section>
+
+  <!-- ============ FOLHA: dinheiro guardado ============ -->
+  <section class="sheet" id="sheetGuardado" role="dialog" aria-modal="true" aria-labelledby="tGuardado">
+    <div class="alca"></div>
+    <header><h3 id="tGuardado">Dinheiro guardado</h3><button type="button" class="fechar" data-fechar aria-label="Fechar"><svg class="i"><use href="#i-x"/></svg></button></header>
+    <div id="guardadoCorpo"></div>
+    <button type="button" class="btn pri larga" data-acao="novo-saldo" style="margin-top:14px"><svg class="i"><use href="#i-plus"/></svg>Anotar um saldo</button>
+  </section>
+
+  <!-- ============ FOLHA: anotar saldo ============ -->
+  <section class="sheet" id="sheetSaldo" role="dialog" aria-modal="true" aria-labelledby="tSaldo">
+    <div class="alca"></div>
+    <header><h3 id="tSaldo">Anotar um saldo</h3><button type="button" class="fechar" data-fechar aria-label="Fechar"><svg class="i"><use href="#i-x"/></svg></button></header>
+    <form id="formSaldo" autocomplete="off">
+      <div class="valor-grande"><span>R$</span><input id="sValor" inputmode="decimal" placeholder="0,00" aria-label="Saldo"></div>
+      <div class="campo"><label for="sOnde">Onde está</label><input id="sOnde" list="dlLugares" placeholder="Ex.: PicPay (sem caixinha), Tesouro Selic"></div>
+      <div class="campo"><label for="sRend">Como rende</label><input id="sRend" placeholder="Ex.: 121% CDI, Tesouro IPCA+ 2035"></div>
+      <div class="campo"><label for="sDono">De quem é</label><select id="sDono"><option value="Wallace">Seu</option><option value="Mãe">Da sua mãe</option></select></div>
+      <div class="dica">Fica com a data de hoje. O saldo anterior continua na aba Patrimônio, para o histórico.</div>
+      <div class="rodape-sheet"><button type="submit" class="btn pri larga"><svg class="i"><use href="#i-check"/></svg>Salvar</button></div>
+    </form>
+    <datalist id="dlLugares"></datalist>
   </section>
 
   <?!= include('Scripts'); ?>
