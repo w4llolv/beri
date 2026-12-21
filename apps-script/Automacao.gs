@@ -79,6 +79,8 @@ const AUTO_REGRAS_PADRAO = [
 
 /** Rode uma vez pelo editor (ou pelo menu Beri da planilha). */
 function instalarAutomacao() {
+  // Consentimento granular do Google: se a permissão do Gmail ficou desmarcada, pede de novo.
+  ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);
   prepararAbaAutomacao_();
   garantirContaNubank_();
   garantirOrigem_(AUTO.ORIGEM_NOTIF);
