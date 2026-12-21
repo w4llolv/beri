@@ -1,5 +1,19 @@
 # Versões
 
+## Apps Script 2.16.0 (21/12/2026)
+- A tela de abertura do app e a página de instalação mostram sempre a versão atual.
+- Fatura: cada parcela mostra "parcela 3/10 · total R$ X" (o valor grande continua sendo a parcela). Estornos aparecem como crédito na fatura.
+- Loja também em Presentes, e campo opcional "Detalhes" em qualquer lançamento.
+- Valor livre: Presentes e Compras vão sempre para Itens gerais; parcelas também, no mês da fatura.
+- "Onde você mais compra": escolha Este mês ou 12 meses e toque na loja para ver as compras, com parcelas pagas e quitadas.
+- Novo grupo padrão do 50/40/10 (Saúde e Pets essenciais; carro e Esportes não essenciais) e tela **Ajustes** no menu para mudar o grupo de cada categoria.
+- Tela **Assinaturas** no menu com liga e desliga. Se uma assinatura desligada aparecer numa fatura, o app pergunta se você voltou a assinar.
+- Cobrança real de uma assinatura no cartão substitui a linha prevista (não duplica mais).
+- Estornos: botão **Devolvi** (total ou parcial, à vista ou parcelado) e vínculo automático do dinheiro que volta com a compra original.
+- Compras divididas: **Dividir com** no lançamento novo e em compras já lançadas; a parte da outra pessoa vai para "Te devem".
+- Compras no cartão de outra pessoa: aparecem em "Você deve"; as do cartão da mãe são abatidas do repasse. Análise ganhou "Entre vocês" (saldo líquido com cada pessoa).
+- Sobre: créditos.
+
 ## Apps Script 2.15.0 (21/12/2026)
 - Faturas futuras mostram as assinaturas e contas no cartão como "previstas" (mensais todo mês, anuais no mês da renovação), calculadas das Contas fixas, sem gravar na planilha. Quando a cobrança acontece, vira o lançamento de verdade. O total da fatura soma o previsto.
 - Aba Fatura: a fatura do mês fica sempre como a primeira à esquerda, igual para todos os cartões; setas para ver as anteriores e as próximas (até 12 meses).

@@ -119,6 +119,8 @@ function automacaoRodarAgora() {
     if (novos.length) {
       gravarLinhas_(novos.map(n => n.linha));
       marcarFixasPagas_(ctx.fixasMarcar);
+      try { substituirFixasNoCartao_(ctx.substituir); } catch (e) { res.erros.push('Contas fixas no cartão: ' + e.message); }
+      try { vincularEstornos_(); } catch (e) { res.erros.push('Estornos: ' + e.message); }
       res.criados = novos.length;
       res.duplicadosSuspeitos = novos.filter(n => n.suspeito).length;
     }
@@ -222,11 +224,14 @@ function garantirOrigem_(nome) {
 function contextoLancamentos_(cfg) {
   const sh = aba_(ABA.LANC);
   const ult = ultimaLinha_(sh, 1);
-  const ctx = { ids: new Set(), porContaValor: {}, aprendidas: {} };
+  const ctx = { ids: new Set(), porContaValor: {}, aprendidas: {}, fixasLanc: [], substituir: [] };
   if (ult >= 2) {
     sh.getRange(2, 1, ult - 1, 15).getValues().forEach(r => {
       if (!r[0]) return;
       ctx.ids.add(String(r[0]));
+      // Conta fixa lançada pelo Beri no cartão (Spotify, Netflix...): a cobrança real da fatura substitui esta linha
+      if (r[12] === 'Script contas fixas' && r[7] === 'Crédito' && r[1] instanceof Date)
+        ctx.fixasLanc.push({ id: String(r[0]), data: r[1], conta: String(r[6]), desc: String(r[2]), valor: Number(r[4]) || 0 });
       const k = r[6] + '|' + centavos_(r[4]);
       (ctx.porContaValor[k] = ctx.porContaValor[k] || []).push({ id: String(r[0]), data: r[1], origem: r[12] });
       // Aprende: categoria de lançamentos já revisados ou manuais
@@ -235,6 +240,7 @@ function contextoLancamentos_(cfg) {
   }
   ctx.fixasPendentes = fixasPendentes_();
   ctx.fixasMarcar = [];
+  try { ctx.assinInativas = lerFixas_().filter(f => !f.ativa && f.tipo === 'Assinatura'); } catch (e) { ctx.assinInativas = []; }
   JSON.parse(PropertiesService.getScriptProperties().getProperty('AUTO_DESCARTADOS') || '[]')
     .forEach(id => ctx.ids.add(id));
   return ctx;
@@ -254,10 +260,17 @@ function novoAuto_(cfg, ctx, novos, d) {
   if (d.tipo === 'Receita' && (cfg.pagadoresAmiga || []).some(x => normalizar_(d.descricao + ' ' + d.obs).indexOf(x) >= 0)) {
     d.tipo = 'Reembolso de terceiro'; d.dono = 'Amiga PicPay'; d.categoria = 'Outros'; d.descricao = 'Amiga PicPay: pagamento';
   }
+  // Cobrança real de uma conta fixa que o Beri já tinha lançado no cartão: troca a linha prevista pela real
+  const fixaCartao = d.tipo === 'Despesa' && d.forma === 'Crédito' ? fixaNoCartaoParecida_(ctx, d, valor) : null;
+  if (fixaCartao) {
+    fixaCartao.usada = true;
+    ctx.substituir.push({ velho: fixaCartao.id, novo: id, data: d.data, valor: valor });
+    d.obs = 'Cobrança real de "' + fixaCartao.desc + '" (substituiu a linha prevista de ' + fixaCartao.valor.toFixed(2).replace('.', ',') + '). ' + (d.obs || '');
+  }
   const k = d.conta + '|' + centavos_(valor);
   const tol = (d.parcela > 1 ? 40 * 24 : 36) * 3600 * 1000; // parcelas: a data é estimada
   // Conta fixa no cartão (lançada pelo Beri no dia do vencimento): a cobrança real varia uns dias.
-  const parecido = (ctx.porContaValor[k] || []).find(x => x.data instanceof Date &&
+  const parecido = (ctx.porContaValor[k] || []).find(x => x.data instanceof Date && !(fixaCartao && x.id === fixaCartao.id) &&
     Math.abs(x.data - d.data) <= (x.origem === 'Script contas fixas' ? Math.max(tol, 6 * 24 * 3600 * 1000) : tol));
   (ctx.porContaValor[k] = ctx.porContaValor[k] || []).push({ id: id, data: d.data });
   let marca = parecido ? '[REVISAR: possível duplicado de ' + parecido.id + ']' : AUTO.MARCA;
@@ -281,6 +294,12 @@ function novoAuto_(cfg, ctx, novos, d) {
     categoria = 'Almoço trabalho';
     marca = (marca === AUTO.MARCA ? '[REVISAR: almoço do trabalho? seg/qui até R$ 120]' : marca + ' (almoço do trabalho?)');
   }
+  // Assinatura que está desligada em Contas fixas apareceu numa cobrança: pergunta se ele reativou
+  if (d.tipo === 'Despesa') {
+    const desl = (ctx.assinInativas || []).find(f => nomeBate_(f.nome, d.descricao + ' ' + (d.obs || '')));
+    if (desl) marca = '[REVISAR: a assinatura "' + desl.nome + '" está desligada. Você reativou? Se sim, ligue em menu > Assinaturas]';
+  }
+  if (fixaCartao && !parecido && marca === AUTO.MARCA) marca = '';
   const linha = [
     id, d.data, d.descricao, d.tipo || 'Despesa', valor, categoria, d.conta, d.forma || '',
     d.dono || DONO_PADRAO, d.parcela || 1, d.parcelas || 1, d.grupo || '', d.origem, '',
@@ -456,7 +475,17 @@ function parseNubankCsv_(txt, cfg) {
       const nome = normalizar_((String(e.r[1]).match(/\(([^)]+)\)/) || [])[1]);
       const c = itens.find(x => x.v > 0 && !x.usado && Math.abs(x.v + e.v) < 0.005 &&
         (!nome || normalizar_(x.r[1]).indexOf(nome) >= 0));
-      if (c) c.usado = true;
+      if (c) { c.usado = true; return; }
+      // A compra estava numa fatura anterior: o crédito entra como volta ("Estorno a receber") no cartão
+      // e a automação liga à compra pelo nome (vincularEstornos_).
+      const data = parseData_(e.r[0]);
+      data.setDate(data.getDate() - 1);
+      out.push({
+        chave: 'NUC-E-' + hash_(e.r[0] + '|' + e.r[1] + '|' + e.v), data: data, valor: Math.abs(e.v),
+        descricao: limpar_(e.r[1]), tipo: 'Reembolso de terceiro', dono: DONO_ESTORNO, categoria: 'Outros',
+        conta: 'Nubank cartão', forma: 'Crédito', origem: AUTO.ORIGEM_EXTRATO, parcela: 1, parcelas: 1,
+        obs: 'Fatura Nubank: ' + e.r[1] + ' (crédito na fatura)',
+      });
     });
     const vistos = {};
     itens.forEach(x => {
@@ -736,6 +765,114 @@ function acharLinha_(id) {
   if (i < 0) throw new Error('Lançamento não encontrado: ' + id);
   const linha = i + 2;
   return { sh: sh, linha: linha, r: sh.getRange(linha, 1, 1, 15).getValues()[0] };
+}
+
+/* ================= Contas fixas no cartão e assinaturas ================= */
+
+/** O nome de uma conta fixa (ex.: "Uber One") aparece no texto da cobrança (ex.: "Uber *One Membership")? */
+function nomeBate_(nome, texto) {
+  const n = normalizar_(String(nome).replace(/\([^)]*\)/g, '')).replace(/ /g, '');
+  const t = normalizar_(texto).replace(/ /g, '');
+  return n.length >= 4 && t.indexOf(n) >= 0;
+}
+
+/** Linha "Script contas fixas" no mesmo cartão, até 35 dias de distância, valor até 30% diferente e nome que bate. */
+function fixaNoCartaoParecida_(ctx, d, valor) {
+  const dia = 24 * 3600 * 1000;
+  return (ctx.fixasLanc || []).find(x => !x.usada && x.conta === String(d.conta) && Math.abs(x.data - d.data) <= 35 * dia &&
+    Math.abs(x.valor - valor) <= Math.max(0.3 * x.valor, 0.01) && nomeBate_(x.desc, d.descricao + ' ' + (d.obs || '')));
+}
+
+/** Apaga as linhas previstas que a cobrança real substituiu e aponta o Status mensal para a linha nova. */
+function substituirFixasNoCartao_(lista) {
+  if (!lista || !lista.length) return 0;
+  const sh = aba_(ABA.LANC);
+  const st = ss_().getSheetByName(ABA.STATUS);
+  if (st && st.getLastRow() > 1) {
+    const g = st.getRange(2, 7, st.getLastRow() - 1, 1).getValues();
+    g.forEach((r, i) => {
+      const x = lista.find(y => y.velho === String(r[0]));
+      if (x) st.getRange(i + 2, 3, 1, 5).setValues([[x.valor, st.getRange(i + 2, 4).getValue(), 'No cartão', x.data, x.novo]]);
+    });
+  }
+  const ids = sh.getRange(2, 1, ultimaLinha_(sh, 1) - 1, 1).getValues().map(r => String(r[0]));
+  const apagar = lista.map(x => ids.indexOf(x.velho)).filter(i => i >= 0).map(i => i + 2).sort((a, b) => b - a);
+  apagar.forEach(l => sh.deleteRow(l));
+  return apagar.length;
+}
+
+/* ================= Estornos ================= */
+
+const PALAVRAS_VAZIAS_ = ['pix', 'enviado', 'enviada', 'recebido', 'recebida', 'transferencia', 'nubank', 'conta', 'compra', 'pagamento',
+  'fatura', 'credito', 'debito', 'estorno', 'devolucao', 'para', 'minha', 'ltda', 'comercio', 'servicos', 'brasil'];
+function palavras_(s) {
+  return normalizar_(s).split(' ').filter(w => w.length >= 4 && PALAVRAS_VAZIAS_.indexOf(w) < 0 && !/^\d+$/.test(w));
+}
+
+/**
+ * Liga o dinheiro que voltou à compra original (Pix de volta ou crédito na fatura):
+ *  - Compra marcada "Estorno a receber" (botão Devolvi ou à mão): uma entrada (Receita) de até esse valor, até 90 dias
+ *    depois e com nome parecido vira "Reembolso de terceiro" do mesmo dono, e sai das suas entradas.
+ *  - Compra sua à vista com o mesmo valor, mesma conta e nome parecido (ex.: devolveu na Shopee e o Pix voltou):
+ *    a compra vira "Estorno a receber" e a entrada vira a volta dela, marcadas para você conferir.
+ *  - Estorno lançado no cartão (crédito na fatura) sem compra ligada: procura a compra no mesmo cartão.
+ * Entradas com dúvida (mesmo valor, sem nome parecido) só ganham uma marca [REVISAR] com a sugestão.
+ */
+function vincularEstornos_() {
+  const sh = aba_(ABA.LANC);
+  const ult = ultimaLinha_(sh, 1);
+  if (ult < 2) return 0;
+  const v = sh.getRange(2, 1, ult - 1, Math.min(21, sh.getMaxColumns())).getValues();
+  const dia = 24 * 3600 * 1000;
+  const usado = {};   // id da compra -> quanto já voltou
+  v.forEach(r => {
+    const m = String(r[14]).match(/Estorno de .*?\{([^}]+)\}/);
+    if (r[3] === 'Reembolso de terceiro' && r[8] === DONO_ESTORNO && m) usado[m[1]] = (usado[m[1]] || 0) + (Number(r[4]) || 0);
+  });
+  const compras = v.map((r, i) => ({ r: r, linha: i + 2 })).filter(o => o.r[0] && o.r[3] === 'Despesa' && o.r[1] instanceof Date &&
+    (o.r[8] === DONO_ESTORNO || o.r[8] === DONO_PADRAO));
+  const txt = r => [r[2], r[14], r[20] || ''].join(' ');
+  const parecido = (a, b) => { const pa = palavras_(a), pb = palavras_(b); return pa.some(w => pb.indexOf(w) >= 0); };
+  let n = 0;
+  v.forEach((r, i) => {
+    const linha = i + 2;
+    const receita = r[3] === 'Receita' && String(r[14]).indexOf('Estorno de') < 0 && String(r[14]).indexOf('não é estorno') < 0;
+    const creditoCartao = r[3] === 'Reembolso de terceiro' && r[8] === DONO_ESTORNO && !/Estorno de .*\{/.test(String(r[14]));
+    if (!r[0] || !(r[1] instanceof Date) || (!receita && !creditoCartao)) return;
+    const val = Number(r[4]) || 0;
+    const cands = compras.filter(o => o.r[1] <= r[1] && r[1] - o.r[1] <= 90 * dia &&
+      (Number(o.r[4]) || 0) - (usado[o.r[0]] || 0) >= val - 0.004);
+    // 1) compra já marcada como devolvida, nome parecido
+    let o = cands.find(c => c.r[8] === DONO_ESTORNO && parecido(txt(c.r), txt(r)));
+    let confere = false;
+    // 2) compra sua à vista, mesmo valor, mesma conta, nome parecido
+    if (!o) {
+      o = cands.find(c => c.r[8] === DONO_PADRAO && Number(c.r[10]) <= 1 && String(c.r[6]) === String(r[6]) &&
+        Math.abs((Number(c.r[4]) || 0) - val) < 0.005 && parecido(txt(c.r), txt(r)));
+      confere = !!o;
+    }
+    if (!o) {
+      // dúvida: mesmo valor e mesma conta, sem nome parecido -> só sugere
+      const talvez = receita && cands.find(c => c.r[8] === DONO_ESTORNO && Math.abs((Number(c.r[4]) || 0) - val) < 0.005);
+      if (talvez && String(r[14]).indexOf('parece o estorno') < 0) {
+        sh.getRange(linha, 15).setValue(('[REVISAR: parece o estorno de "' + talvez.r[2] + '" de ' + fmt_(talvez.r[1], 'dd/MM') +
+          '. Se for, mude o tipo para Reembolso e o dono para ' + DONO_ESTORNO + '] ' + String(r[14]).replace(/^\[REVISAR[^\]]*\]\s*/, '')).slice(0, 450));
+      }
+      return;
+    }
+    if (o.r[8] === DONO_PADRAO) {
+      sh.getRange(o.linha, 9).setValue(DONO_ESTORNO);
+      sh.getRange(o.linha, 15).setValue(('Devolvida em ' + fmt_(r[1], 'dd/MM') + '. ' + String(o.r[14] || '').replace(/^\[REVISAR[^\]]*\]\s*/, '')).slice(0, 450));
+      o.r[8] = DONO_ESTORNO;
+    }
+    const marca = confere ? '[REVISAR: estorno ligado sozinho à compra "' + o.r[2] + '". Confira] ' : '';
+    sh.getRange(linha, 3, 1, 4).setValues([['Estorno: ' + o.r[2], 'Reembolso de terceiro', val, o.r[5] || r[5]]]);
+    sh.getRange(linha, 9).setValue(DONO_ESTORNO);
+    sh.getRange(linha, 15).setValue((marca + 'Estorno de "' + o.r[2] + '" {' + o.r[0] + '}. ' + String(r[14] || '').replace(/^\[REVISAR[^\]]*\]\s*/, '')).slice(0, 450));
+    usado[o.r[0]] = (usado[o.r[0]] || 0) + val;
+    n++;
+  });
+  return n;
 }
 
 /* ================= Utilidades ================= */

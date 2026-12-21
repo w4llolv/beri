@@ -122,11 +122,14 @@
     document.querySelector('#rodapeRevisar button[type="submit"]').lastChild.textContent = editar ? 'Salvar' : 'Confirmar';
     $('boxIguais').hidden = true;
     $('boxLivre').hidden = true;
+    $('boxAcoesLanc').hidden = true;
+    $('boxDet').hidden = !editar;
   }
   /** Editar qualquer lançamento (tocar no extrato ou nas listas): corrigir categoria e lembrar. */
   function abrirEditar(id) {
     const todos = (st.dados.lancamentos || []).concat(...Object.values(st.fatItens || {}), st.dados.resumo.itens.entradas, st.dados.resumo.itens.gastos);
     const x = todos.find(y => String(y.id) === String(id));
+    if (!x && st.cfg) return toast('Para editar, abra esta compra no extrato do mês em que ela foi paga.');
     if (!x || !st.cfg) return;
     fechar();
     const c = st.cfg;
@@ -139,6 +142,9 @@
     modoRevisar(true);
     $('boxLivre').hidden = !(x.tipo === 'Despesa' || x.tipo === undefined);
     $('rLoja').value = x.loja || ''; mostrarLoja('r');
+    $('rDet').value = x.detalhes || ''; $('boxDet').hidden = false;
+    st.editarItem = x;
+    $('boxAcoesLanc').hidden = !((x.tipo === 'Despesa' || x.tipo === undefined) && !x.estorno && (x.dono || EU) === EU && !String(x.id).startsWith('PREV-'));
     $('rLivre').value = x.livre || 'Automático';
     $('rIguais').checked = true;
     chamar('contarParecidos', [x.id]).then(n => {
@@ -146,22 +152,44 @@
     }).catch(() => {});
     setTimeout(() => abrir('sheetRevisar'), 200);
   }
-  // "Onde comprou" aparece só para a categoria Compras
+  // "Onde comprou" aparece para Compras e Presentes
+  const CATS_LOJA = ['Compras', 'Presentes'];
   function mostrarLoja(p) {
     const box = $(p === 'f' ? 'boxLojaN' : 'boxLoja'), cat = $(p + 'Cat').value, inp = $(p === 'f' ? 'fLoja' : 'rLoja');
-    box.hidden = cat !== 'Compras';
+    box.hidden = CATS_LOJA.indexOf(cat) < 0;
     if (!box.hidden && !inp.value) inp.value = palpiteLoja($(p === 'f' ? 'fDesc' : 'rDesc').value);
   }
   function renderLojas() {
-    const L = st.dados.lojas || { ranking: [], nomes: [] };
+    const L = st.dados.lojas || { ranking: [], rankingMes: [], nomes: [] };
     $('dlLojas').innerHTML = (L.nomes || []).concat(LOJAS_CONHECIDAS.filter(x => (L.nomes || []).indexOf(x) < 0)).map(n => `<option value="${esc(n)}">`).join('');
-    $('blocoLojas').hidden = !(L.ranking || []).length;
-    const max = L.ranking.length ? L.ranking[0].total : 1;
-    $('cardLojas').innerHTML = (L.ranking || []).map(x => `<div class="bar-row" style="padding:10px 16px"><div class="top">
+    const modo = st.lojasModo || 'ano';
+    document.querySelectorAll('#lojasModo .chip').forEach(b => b.classList.toggle('on', b.dataset.modo === modo));
+    const rk = (modo === 'mes' ? L.rankingMes : L.ranking) || [];
+    $('blocoLojas').hidden = !((L.ranking || []).length || (L.rankingMes || []).length);
+    const max = rk.length ? rk[0].total : 1;
+    $('cardLojas').innerHTML = rk.length ? rk.map(x => `<div class="bar-row" data-acao="ver-loja" data-loja="${esc(x.loja)}" style="padding:10px 16px;cursor:pointer"><div class="top">
         <div class="ic t-berry" style="width:30px;height:30px;border-radius:10px;display:grid;place-items:center">${ic('shopping-bag', 'sm')}</div>
-        <span class="nome">${esc(x.loja)}</span><b class="num">${brl(x.total)}</b></div>
+        <span class="nome">${esc(x.loja)}</span><b class="num">${brl(x.total)}</b>${ic('chevron-right', 'sm mut')}</div>
         <div class="barra"><i data-w="${Math.max(3, x.total / max * 100)}"></i></div>
-        <div class="mut" style="font-size:12.5px;margin-top:6px">${x.vezes} ${x.vezes === 1 ? 'compra' : 'compras'}</div></div>`).join('');
+        <div class="mut" style="font-size:12.5px;margin-top:6px">${x.vezes} ${x.vezes === 1 ? 'compra' : 'compras'}${modo === 'mes' ? ' neste mês (parcelas pelo mês da fatura)' : ''}</div></div>`).join('')
+      : vazio('shopping-bag', modo === 'mes' ? 'Nenhuma compra com loja neste mês.' : 'Nenhuma compra com loja nos últimos 12 meses.');
+    animarBarras($('cardLojas'));
+  }
+  /** Compras de uma loja: total, parcelas pagas e se já está quitada. */
+  function verLoja(loja) {
+    const L = st.dados.lojas || {}, todas = (L.compras || {})[loja] || [];
+    const modo = st.lojasModo || 'ano';
+    const it = todas.filter(c => modo === 'mes' ? c.noMes > 0 : c.recente);
+    const total = it.reduce((s2, c) => s2 + (modo === 'mes' ? c.noMes : c.total), 0);
+    $('tLista').textContent = loja;
+    $('listaResumo').innerHTML = `${it.length} ${it.length === 1 ? 'compra' : 'compras'} ${modo === 'mes' ? 'neste mês' : 'em 12 meses'} · <b class="num">${brl(total)}</b>${modo === 'mes' ? ' (o que pesou no mês)' : ' (valor total das compras)'}`;
+    $('listaItens').innerHTML = it.map(c => {
+      const parc = c.n > 1 ? `${c.n}x de <span class="num">${brl(c.parcela)}</span> · ${c.quitada ? 'quitada' : c.pagas + ' de ' + c.n + ' pagas'}` : 'à vista';
+      return `<div class="item compra-loja" data-lanc="${esc(c.id)}"><div class="ic ${c.quitada ? 't-green' : 't-berry'}">${ic(c.quitada ? 'circle-check-big' : (ICONE_CAT[c.categoria] || 'shopping-bag'))}</div>
+        <div class="corpo"><div class="t1">${esc(c.desc || loja)}</div><div class="t2">${esc(c.data)} · ${esc(c.categoria || '')}</div><div class="t2">${parc}</div></div>
+        <div class="dir"><div class="val num">${brl(c.total)}</div>${modo === 'mes' && c.n > 1 ? `<div class="t2 num">no mês ${brl(c.noMes)}</div>` : c.quitada && c.n > 1 ? '<span class="badge pago">quitada</span>' : ''}</div></div>`;
+    }).join('') || vazio('shopping-bag', 'Nada por aqui.');
+    abrir('sheetLista');
   }
   /* ---------- Faturas (Início e aba Fatura) ---------- */
   const SIT_BADGE = { Aberta: 'terc', Fechada: 'pend', Paga: 'pago' };
@@ -266,10 +294,13 @@
     lista.forEach(x => {
       const grupo = (x.prevista ? 'p' : 'c') + x.compra;
       if (!st.fat.cat && grupo !== dia) { dia = grupo; html += `<div class="dia">${x.prevista ? 'Cobrança prevista em' : 'Compra em'} ${esc(x.compra || '–')}</div>`; }
-      const sub = [st.fat.cat ? x.compra : '', x.categoria || 'Sem categoria', x.loja, x.parcela ? 'parcela ' + x.parcela : '', x.prevista ? 'ainda não cobrada' : ''].filter(Boolean).join(' · ');
-      html += `<div class="item${x.prevista ? ' prevista' : ''}"${x.prevista ? '' : ` data-lanc="${esc(x.id)}"`}><div class="ic ${x.prevista ? 't-roxo' : x.dono !== EU ? 't-blue' : 't-berry'}">${ic(ICONE_CAT[x.categoria] || 'receipt')}</div>
-        <div class="corpo"><div class="t1">${esc(x.desc || x.categoria || 'Sem descrição')}</div><div class="t2">${esc(sub)}</div></div>
-        <div class="dir"><div class="val num">${brl(x.valor)}</div><div class="t2">${x.prevista ? '<span class="badge prev">prevista</span>' : x.dono !== EU ? '<span class="badge terc">' + esc(x.dono) + '</span>' : x.revisar ? '<span class="badge pend">revisar</span>' : ''}</div></div></div>`;
+      // valor grande = a parcela; embaixo, de qual parcela é e o total da compra
+      const sub = [st.fat.cat ? x.compra : '', x.categoria || 'Sem categoria', x.loja,
+        x.detalhes, x.prevista ? 'ainda não cobrada' : '', x.estorno ? 'crédito na fatura' : ''].filter(Boolean).join(' · ');
+      const linhaParc = x.parcela ? `<div class="t2">parcela ${esc(x.parcela)}${x.total ? ` · total <span class="num">${brl(x.total)}</span>` : ''}</div>` : '';
+      html += `<div class="item${x.prevista ? ' prevista' : ''}${x.estorno ? ' estorno' : ''}"${x.prevista ? '' : ` data-lanc="${esc(x.id)}"`}><div class="ic ${x.prevista ? 't-roxo' : x.estorno ? 't-green' : x.dono !== EU ? 't-blue' : 't-berry'}">${ic(x.estorno ? 'undo-2' : (ICONE_CAT[x.categoria] || 'receipt'))}</div>
+        <div class="corpo"><div class="t1">${esc(x.desc || x.categoria || 'Sem descrição')}</div><div class="t2">${esc(sub)}</div>${linhaParc}</div>
+        <div class="dir"><div class="val num">${brl(x.valor)}</div><div class="t2">${x.prevista ? '<span class="badge prev">prevista</span>' : x.estorno ? '<span class="badge pago">estorno</span>' : x.dono !== EU ? '<span class="badge terc">' + esc(x.dono) + '</span>' : x.revisar ? '<span class="badge pend">revisar</span>' : ''}</div></div></div>`;
     });
     $('fatLista').innerHTML = html;
   }
@@ -305,6 +336,7 @@
     const campos = { descricao: $('rDesc').value.trim(), categoria: $('rCat').value, conta: $('rConta').value, forma: $('rForma').value, dono: $('rDono').value };
     if (v > 0) campos.valor = v;
     if (!$('boxLoja').hidden) campos.loja = $('rLoja').value.trim();
+    if (st.modoEditar && (st.editarItem ? (st.editarItem.detalhes || '') : '') !== $('rDet').value.trim()) campos.detalhes = $('rDet').value.trim();
     if (st.modoEditar) {
       if (!st.editarCompleto) { delete campos.conta; delete campos.forma; delete campos.dono; }
       if (!$('boxLivre').hidden) campos.livre = $('rLivre').value;
@@ -434,6 +466,83 @@
         <div class="dir"><div class="val num">${brl(x.valor)}</div></div></div>`).join('')).join('') || vazio('list', 'Nada neste mês.');
     abrir('sheetLista');
   }
+  /* ---------- Assinaturas (menu): liga e desliga ---------- */
+  function renderAssin() {
+    const a = st.dados.assinaturas || { todas: [] }, todas = (a.todas || []).slice().sort((x, y) => (y.ativa - x.ativa) || x.nome.localeCompare(y.nome));
+    $('assinResumo').innerHTML = `${(a.itens || []).length} ligada(s) · cerca de <b class="num">${brl(a.porMes)}</b> por mês`;
+    $('assinLista').innerHTML = todas.map(i => `<div class="item${i.ativa ? '' : ' desligada'}"><div class="ic ${i.ativa ? 't-berry' : ''}">${ic(i.anual ? 'calendar-clock' : 'refresh-cw')}</div>
+        <div class="corpo"><div class="t1">${esc(i.nome)}</div><div class="t2">${i.valor != null ? '<span class="num">' + brl(i.valor) + '</span> ' + (i.anual ? 'por ano' + (i.mesRenov ? ', renova em ' + MES_CURTO[i.mesRenov - 1] : '') : 'por mês') : 'valor a definir'}${i.pagaCom ? ' · ' + esc(i.pagaCom) : ''}${i.dono && i.dono !== EU ? ' · ' + esc(i.dono) : ''}</div></div>
+        <div class="dir"><button type="button" class="switch ${i.ativa ? 'on' : ''}" data-acao="assin-toggle" data-linha="${i.linha}" data-ativa="${i.ativa ? 1 : 0}" aria-label="${i.ativa ? 'Desligar' : 'Ligar'} ${esc(i.nome)}" aria-pressed="${i.ativa}"></button></div></div>`).join('')
+      || vazio('refresh-cw', 'Nenhuma assinatura cadastrada na aba Contas fixas.');
+  }
+  function alternarAssin(el) {
+    const liga = el.dataset.ativa !== '1';
+    el.classList.toggle('on', liga);
+    ocupado(true, liga ? 'Ligando…' : 'Desligando…');
+    chamar('setAssinaturaAtiva', [Number(el.dataset.linha), liga]).then(r => {
+      ocupado(false);
+      toast(r.nome + (liga ? ' ligada. Entra nas contas a partir do próximo mês.' : ' desligada.'));
+      carregar(false).then(() => renderAssin(), () => {});
+    }).catch(e => { ocupado(false); el.classList.toggle('on', !liga); toast(msgErro(e), true); });
+  }
+
+  /* ---------- Ajustes (menu): grupo de cada categoria no 50/40/10 ---------- */
+  const GRUPOS_NOME = [['essenciais', 'Essencial'], ['naoEssenciais', 'Não essencial'], ['investimentos', 'Investimento']];
+  const CATS_FORA_AJUSTE = ['Salário', 'Outras receitas', 'Pagamento de fatura'];
+  function renderAjustes() {
+    const c = st.cfg || {}, g = Object.assign({}, c.grupos || {});
+    st.ajGrupos = g;
+    $('ajustesLista').innerHTML = (c.categorias || []).filter(x => x && CATS_FORA_AJUSTE.indexOf(x) < 0).map(cat => `<div class="ajuste-cat">
+        <div class="t1">${ic(ICONE_CAT[cat] || 'receipt', 'sm')}${esc(cat)}</div>
+        <div class="seg seg3" data-cat="${esc(cat)}">${GRUPOS_NOME.map(([k, n]) => `<button type="button" data-acao="aj-grupo" data-grupo="${k}" class="${(g[cat] || 'naoEssenciais') === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>`).join('');
+  }
+  function salvarAjustes() {
+    ocupado(true, 'Salvando…');
+    chamar('salvarGrupos', [st.ajGrupos || {}]).then(() => {
+      ocupado(false); fechar(); toast('Grupos salvos.');
+      st.cfg.grupos = Object.assign({}, st.ajGrupos);
+      carregar(false);
+    }).catch(e => { ocupado(false); toast(msgErro(e), true); });
+  }
+
+  /* ---------- Devolvi / Dividir (a partir da edição de um lançamento) ---------- */
+  function abrirDevolver() {
+    const x = st.editarItem; if (!x) return;
+    st.devModo = 'total';
+    document.querySelectorAll('#segDev button').forEach(b => b.classList.toggle('on', b.dataset.modo === 'total'));
+    $('boxDevValor').hidden = true; $('devValor').value = ''; $('devData').value = hojeISO();
+    $('devInfo').innerHTML = `${esc(x.desc || '')} · <span class="num">${brl(x.valor)}</span>${x.parcela ? ' · parcela ' + esc(x.parcela) + (x.total ? ' de uma compra de <span class="num">' + brl(x.total) + '</span>' : '') : ''}`;
+    $('devDica').textContent = x.parcela ? 'As parcelas que ainda não foram pagas somem (ou diminuem, se for só uma parte). As já pagas ficam em "Quem te deve" até o crédito ou o Pix voltar.'
+      : 'A compra sai dos seus gastos e fica em "Quem te deve" até o dinheiro voltar. Quando o Pix ou o crédito na fatura chegar, o app liga sozinho à compra.';
+    fechar(); setTimeout(() => abrir('sheetDevolver'), 200);
+  }
+  function salvarDevolver(ev) {
+    ev.preventDefault();
+    const x = st.editarItem; if (!x) return;
+    const v = lerValor($('devValor').value);
+    if (st.devModo === 'parcial' && !(v > 0)) { toast('Informe quanto voltou.', true); return; }
+    ocupado(true, 'Registrando…');
+    chamar('devolverCompra', [x.id, st.devModo, st.devModo === 'parcial' ? v : 0, $('devData').value]).then(r => {
+      ocupado(false); fechar(); toast(`Devolução registrada: ${brl(r.volta)}.` + (r.apagadas ? ` ${r.apagadas} parcela(s) futura(s) saíram.` : '')); carregar(false);
+    }).catch(e => { ocupado(false); toast(msgErro(e), true); });
+  }
+  function abrirDividir() {
+    const x = st.editarItem; if (!x) return;
+    const tot = x.total || x.valor;
+    $('divInfo').innerHTML = `${esc(x.desc || '')} · total da compra <span class="num">${brl(tot)}</span>${x.parcela ? ' (' + esc(x.parcela.split('/')[1]) + ' parcelas)' : ''}`;
+    $('divParte').value = ''; $('divParte').placeholder = 'metade: ' + brl(tot / 2);
+    fechar(); setTimeout(() => abrir('sheetDividir'), 200);
+  }
+  function salvarDividir(ev) {
+    ev.preventDefault();
+    const x = st.editarItem; if (!x) return;
+    const parte = lerValor($('divParte').value);
+    ocupado(true, 'Dividindo…');
+    chamar('dividirLancamento', [x.id, $('divQuem').value, parte > 0 ? parte : 0]).then(r => {
+      ocupado(false); fechar(); toast(`Dividido: ${brl(r.parte)} de ${$('divQuem').value} em "Quem te deve".`); carregar(false);
+    }).catch(e => { ocupado(false); toast(msgErro(e), true); });
+  }
+
   /* ---------- Dinheiro guardado (menu) ---------- */
   function renderGuardado() {
     const p = st.dados && st.dados.patrimonio;
@@ -680,7 +789,10 @@
     renderLojas();
 
 
-    const rec = Object.entries(r.aReceber || {}).filter(([, v]) => Math.abs(v) > 0.004).sort((a, b) => b[1] - a[1]);
+    // Com quem tem conta nos dois sentidos (ex.: namorada pagou algo seu no cartão dela): mostra o saldo entre vocês
+    const deve = r.voceDeve || {};
+    const entre = Object.keys(deve).map(p => [p, (r.aReceber || {})[p] || 0, deve[p]]).filter(([, a, d]) => Math.abs(a) > 0.004 || d > 0.004);
+    const rec = Object.entries(r.aReceber || {}).filter(([p, v]) => Math.abs(v) > 0.004 && !deve[p]).sort((a, b) => b[1] - a[1]);
     const rm = Object.entries(r.receberMes || {}).filter(([, x]) => x.esperado > 0.004 || x.recebido > 0.004);
     $('cardReceber').innerHTML = (rm.length ? '<div class="dia">Este mês</div>' : '') + rm.map(([p, x]) => {
       const dif = x.recebido - x.esperado, ok = dif > -0.01;
@@ -690,13 +802,20 @@
     }).join('') + (rec.length ? (rm.length ? '<div class="dia">No total, ainda falta</div>' : '') + rec.map(([p, v]) => `<div class="item"><div class="ic t-blue">${ic('users')}</div>
         <div class="corpo"><div class="t1">${esc(p)}</div><div class="t2">${p === (st.cfg && st.cfg.donoReembolso) ? (v > 0 ? 'falta o reembolso chegar' : 'reembolso veio a mais') : v > 0 ? 'falta te pagar' : 'pagou a mais'}</div></div>
         <div class="dir"><div class="val num">${brl(Math.abs(v))}</div></div></div>`).join('')
-      : (rm.length ? '' : vazio('handshake', 'Ninguém te deve nada.')));
+      : (rm.length || entre.length ? '' : vazio('handshake', 'Ninguém te deve nada.')))
+      + (entre.length ? '<div class="dia">Entre vocês</div>' + entre.map(([p, a, d]) => {
+        const saldo = a - d;
+        return `<div class="item"><div class="ic ${saldo >= -0.004 ? 't-green' : 't-amber'}">${ic('arrow-left-right')}</div>
+          <div class="corpo"><div class="t1">${esc(p)}</div><div class="t2" style="white-space:normal">te deve <span class="num">${brl(Math.max(0, a))}</span> · você deve <span class="num">${brl(d)}</span> (compras suas no cartão dela)</div></div>
+          <div class="dir"><div class="val num ${saldo < -0.004 ? 'neg' : 'pos'}">${brl(Math.abs(saldo))}</div><div class="t2">${Math.abs(saldo) < 0.005 ? 'quites' : saldo > 0 ? 'ela te deve' : 'você deve'}</div></div></div>`;
+      }).join('') : '');
 
     const rep = Object.entries(r.repasse || {});
     $('blocoRepasse').hidden = !rep.length;
     $('cardRepasse').innerHTML = rep.map(([quem, x]) => {
       const saldo = x.recebido - x.pago;
-      const sub = x.devolvido > 0.004 ? `mandou <span class="num">${brl(x.bruto)}</span>, você devolveu <span class="num">${brl(x.devolvido)}</span>` : 'repasse do mês';
+      const sub = (x.devolvido > 0.004 ? `mandou <span class="num">${brl(x.bruto)}</span>, você devolveu <span class="num">${brl(x.devolvido)}</span>` : x.abatido > 0.004 ? `mandou <span class="num">${brl(x.bruto)}</span>` : 'repasse do mês')
+        + (x.abatido > 0.004 ? ` + <span class="num">${brl(x.abatido)}</span> abatido (${(x.abatidos || []).map(a => esc(a.desc) + (a.parcela ? ' ' + esc(a.parcela) : '')).join(', ')}, no cartão dela)` : '');
       return `<div class="item"><div class="ic t-blue">${ic('handshake')}</div><div class="corpo"><div class="t1">${esc(quem)} mandou</div><div class="t2" style="white-space:normal">${sub}</div></div><div class="dir"><div class="val num pos">${brl(x.recebido)}</div></div></div>
         <div class="item" data-acao="ver-repasse" data-quem="${esc(quem)}" style="cursor:pointer"><div class="ic t-amber">${ic('receipt')}</div><div class="corpo"><div class="t1">Contas dela pagas</div><div class="t2" style="white-space:normal">${x.contas.length} conta(s) · toque para ver</div></div><div class="dir"><div class="val num">${brl(x.pago)}</div></div></div>
         <div class="item"><div class="ic ${saldo >= 0 ? 't-green' : 't-red'}">${ic(saldo >= 0 ? 'piggy-bank' : 'wallet')}</div><div class="corpo"><div class="t1">${saldo >= 0 ? 'Sobrou com você' : 'Você cobriu'}</div><div class="t2" style="white-space:normal">${saldo >= 0 ? 'fica com você' : 'aparece em Para onde foi como ' + CAT_AJUDA}</div></div><div class="dir"><div class="val num ${saldo >= 0 ? 'pos' : 'neg'}">${brl(Math.abs(saldo))}</div></div></div>`;
@@ -740,15 +859,19 @@
     opts('fCat', c.categorias, true);
     opts('fDono', c.donos);
     opts('fEtiq', c.etiquetas.filter(Boolean), true);
+    opts('fDivQuem', pessoasDividir());
+    opts('divQuem', pessoasDividir());
     const padrao = c.contas.find(x => /Nubank cart/.test(x.nome)) || c.contas[0];
     if (padrao) $('fConta').value = padrao.nome;
     $('fData').value = hojeISO();
     ajustarForma(); atualizarDicas(); ajustarReemb();
   }
+  // Com quem dá para dividir: os donos que são pessoas (sem você, reembolso e estorno)
+  function pessoasDividir() { const c = st.cfg || {}; return (c.donos || []).filter(d => d && d !== EU && d !== c.donoReembolso && d !== c.donoEstorno); }
   function contaSel() { return (st.cfg.contas || []).find(x => x.nome === $('fConta').value) || {}; }
   function ajustarForma() {
     const t = contaSel().tipo;
-    $('fForma').value = t === 'Cartão de crédito' ? 'Crédito' : t === 'Pré-pago' ? 'Pré-pago' : (st.tipo === 'Transferência' ? 'Transferência' : 'Pix');
+    $('fForma').value = t === 'Cartão de crédito' || t === 'Cartão de outra pessoa' ? 'Crédito' : t === 'Pré-pago' ? 'Pré-pago' : (st.tipo === 'Transferência' ? 'Transferência' : 'Pix');
   }
   function dataPagamento() {
     const c = contaSel(), v = $('fData').value;
@@ -770,6 +893,8 @@
   function reembAtivo() { return st.tipo === 'Despesa' && $('fReemb').checked; }
   function ajustarReemb() {
     $('boxReemb').hidden = st.tipo !== 'Despesa';
+    $('boxDividir').hidden = st.tipo !== 'Despesa' || reembAtivo();
+    if ($('boxDividir').hidden) { $('fDiv').checked = false; $('boxDivCampos').hidden = true; }
     $('boxDono').hidden = reembAtivo();
     if (reembAtivo() && !$('fCat').value) $('fCat').value = 'Saúde';
   }
@@ -779,7 +904,7 @@
     if (t === 'Receita') $('fCat').value = 'Salário';
     if (t === 'Reembolso de terceiro' && $('fDono').value === EU) $('fDono').selectedIndex = 1;
     if (t !== 'Reembolso de terceiro' && t !== 'Despesa') $('fDono').value = EU;
-    ajustarForma(); atualizarDicas(); mostrarLoja('f');
+    ajustarForma(); atualizarDicas(); mostrarLoja('f'); ajustarReemb();
   }
 
   function salvarNovo(ev) {
@@ -792,12 +917,19 @@
       forma: $('fForma').value, dono: reembAtivo() ? st.cfg.donoReembolso : $('fDono').value, parcelas: $('fParc').value,
       etiqueta: reembAtivo() ? ($('fEtiq').value || st.cfg.etiquetaReembolso) : $('fEtiq').value, obs: $('fObs').value, origem: 'Manual',
       loja: $('boxLojaN').hidden ? '' : $('fLoja').value.trim(),
+      detalhes: $('fDet').value.trim(),
     };
+    if (st.tipo === 'Despesa' && $('fDiv').checked && $('fDivQuem').value) {
+      const parte = lerValor($('fDivParte').value);
+      const totalCompra = d.valorEhTotal || (parseInt(d.parcelas, 10) || 1) === 1 ? valor : valor * (parseInt(d.parcelas, 10) || 1);
+      if (parte > 0 && parte >= totalCompra) { toast('A parte da outra pessoa precisa ser menor que o total.', true); return; }
+      d.dividir = { pessoa: $('fDivQuem').value, parte: parte > 0 ? parte : totalCompra / 2 };
+    }
     ocupado(true);
     chamar('addLancamento', [d]).then(r => {
       ocupado(false); fechar();
-      toast(r.linhas > 1 ? `Salvo: ${r.linhas} parcelas.` : 'Lançamento salvo.');
-      ['fValor', 'fDesc', 'fObs', 'fLoja'].forEach(id => { $(id).value = ''; }); mostrarLoja('f'); $('fParc').value = 1; $('fReemb').checked = false; delete $('fReemb').dataset.mexeu; ajustarReemb();
+      toast((r.linhas > 1 ? `Salvo: ${r.linhas} parcelas.` : 'Lançamento salvo.') + (r.dividido ? ' Parte da outra pessoa em "Quem te deve".' : ''));
+      ['fValor', 'fDesc', 'fObs', 'fLoja', 'fDet', 'fDivParte'].forEach(id => { $(id).value = ''; }); $('fDiv').checked = false; $('boxDivCampos').hidden = true; mostrarLoja('f'); $('fParc').value = 1; $('fReemb').checked = false; delete $('fReemb').dataset.mexeu; ajustarReemb();
       atualizarDicas();
       carregar(false);
     }).catch(e => { ocupado(false); toast(msgErro(e), true); });
@@ -857,6 +989,15 @@
     if (a === 'ver-gastos') return verLista('gastos');
     if (a === 'ver-saidas') return verLista('saidas');
     if (a === 'menu') return abrir('sheetMenu');
+    if (a === 'assinaturas') { fechar(); renderAssin(); return setTimeout(() => abrir('sheetAssin'), 200); }
+    if (a === 'assin-toggle') return alternarAssin(el);
+    if (a === 'ajustes') { if (!st.cfg) return; fechar(); renderAjustes(); return setTimeout(() => abrir('sheetAjustes'), 200); }
+    if (a === 'aj-grupo') { const box = el.parentElement; st.ajGrupos[box.dataset.cat] = el.dataset.grupo; box.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el)); return; }
+    if (a === 'salvar-ajustes') return salvarAjustes();
+    if (a === 'abrir-devolver') return abrirDevolver();
+    if (a === 'abrir-dividir') return abrirDividir();
+    if (a === 'lojas-modo') { st.lojasModo = el.dataset.modo; return renderLojas(); }
+    if (a === 'ver-loja') return verLoja(el.dataset.loja);
     if (a === 'ver-guardado') { fechar(); renderGuardado(); return setTimeout(() => abrir('sheetGuardado'), 200); }
     if (a === 'novo-saldo') return abrirSaldo(el.dataset.onde || '');
     if (a === 'rolar') { const box = $(el.dataset.alvo); box.scrollBy({ left: Number(el.dataset.dir) * Math.max(120, box.clientWidth * 0.7), behavior: 'smooth' }); return; }
@@ -908,6 +1049,16 @@
   $('formPagar').addEventListener('submit', salvarPagar);
   $('formRevisar').addEventListener('submit', salvarRevisar);
   $('formSaldo').addEventListener('submit', salvarSaldoForm);
+  $('formDevolver').addEventListener('submit', salvarDevolver);
+  $('formDividir').addEventListener('submit', salvarDividir);
+  $('segDev').addEventListener('click', ev => {
+    const b = ev.target.closest('button[data-modo]'); if (!b) return;
+    st.devModo = b.dataset.modo;
+    document.querySelectorAll('#segDev button').forEach(x => x.classList.toggle('on', x === b));
+    $('boxDevValor').hidden = st.devModo !== 'parcial';
+    if (st.devModo === 'parcial') setTimeout(() => $('devValor').focus(), 50);
+  });
+  $('fDiv').addEventListener('change', () => { $('boxDivCampos').hidden = !$('fDiv').checked; });
 
   /* ---------- Chips no PC: roda do mouse e arrastar com o mouse ---------- */
   document.addEventListener('scroll', ev => { const t = ev.target; if (t && t.id && (t.id === 'fatMeses' || t.id === 'fatCats')) setasFaixa(t.id); }, true);

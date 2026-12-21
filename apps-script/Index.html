@@ -59,6 +59,7 @@
         </path>
       </svg>
       <div class="marca"><svg viewBox="0 0 512 512" aria-hidden="true"><use href="#logo-berry"/></svg>Beri Finanças</div>
+      <div class="ver-splash">versão <?= versao ?></div>
       <div class="msg" id="splashMsg">Içando as velas…</div>
       <div class="trilha" id="splashTrilha"></div>
       <div class="falhou" id="splashErro" hidden>
@@ -150,7 +151,7 @@
       <div class="sec-tit"><h2>No cartão, automático</h2></div>
       <div class="card lista" id="listaCartao"></div>
       <div class="sec-tit"><h2>Assinaturas</h2><span class="mut num" id="totAssin" style="font-size:13px"></span></div>
-      <div class="mut" style="font-size:12.5px;margin:-4px 2px 8px">Serviços que você paga para continuar usando. Cancelou? Desmarque "Ativa" na aba Contas fixas.</div>
+      <div class="mut" style="font-size:12.5px;margin:-4px 2px 8px">Serviços que você paga para continuar usando. Cancelou ou voltou a assinar? Ligue e desligue em <button type="button" class="link-btn" data-acao="assinaturas" style="display:inline;padding:0">menu &gt; Assinaturas</button>.</div>
       <div class="card lista" id="listaAssin"></div>
     </section>
 
@@ -173,7 +174,7 @@
       <div class="sec-tit"><h2>Para onde foi o dinheiro</h2></div>
       <div class="card" id="cardCategorias"></div>
       <div id="blocoLojas" hidden>
-        <div class="sec-tit"><h2>Onde você mais compra</h2><span class="mut" style="font-size:13px">12 meses</span></div>
+        <div class="sec-tit"><h2>Onde você mais compra</h2><span class="chips mini-chips" id="lojasModo"><button type="button" class="chip" data-acao="lojas-modo" data-modo="mes">Este mês</button><button type="button" class="chip on" data-acao="lojas-modo" data-modo="ano">12 meses</button></span></div>
         <div class="card lista" id="cardLojas"></div>
       </div>
       <div class="sec-tit"><h2>Parcelas e compromissos futuros</h2></div>
@@ -222,7 +223,8 @@
         <div class="campo"><label for="fForma">Forma</label><select id="fForma"></select></div>
         <div class="campo"><label for="fCat">Categoria</label><select id="fCat"></select></div>
       </div>
-      <div class="campo" id="boxLojaN" hidden><label for="fLoja">Onde comprou</label><input id="fLoja" list="dlLojas" placeholder="Ex.: Shopee, Amazon, Kalunga" autocomplete="off"></div>
+      <div class="campo" id="boxLojaN" hidden><label for="fLoja">Onde comprou</label><input id="fLoja" list="dlLojas" placeholder="Ex.: Shopee, Amazon, Cacau Show" autocomplete="off"></div>
+      <div class="campo"><label for="fDet">Detalhes (opcional)</label><input id="fDet" placeholder="Ex.: presente de aniversário, peça do carro"></div>
       <label class="check" id="boxReemb"><input type="checkbox" id="fReemb"><span><b>Vou receber de volta</b><small>Fisioterapia, terapia: não conta como gasto seu e fica em "Te devem" até o reembolso chegar.</small></span></label>
       <div class="campo" id="boxDono"><label for="fDono">De quem é o dinheiro</label><select id="fDono"></select></div>
       <div id="boxParcelas">
@@ -233,6 +235,11 @@
         <div class="dica" id="dicaParc"></div>
       </div>
       <div class="dica" id="dicaPaga"></div>
+      <label class="check" id="boxDividir"><input type="checkbox" id="fDiv"><span><b>Dividir com alguém</b><small>A parte da outra pessoa fica em "Quem te deve", parcela por parcela. A fatura continua com o total.</small></span></label>
+      <div class="linha2" id="boxDivCampos" hidden>
+        <div class="campo"><label for="fDivQuem">Com quem</label><select id="fDivQuem"></select></div>
+        <div class="campo"><label for="fDivParte">Parte da pessoa (total)</label><input id="fDivParte" inputmode="decimal" placeholder="metade"></div>
+      </div>
       <details class="campo"><summary class="mut" style="cursor:pointer;font-size:13px">Mais opções</summary>
         <div class="campo"><label for="fEtiq">Etiqueta do IR</label><select id="fEtiq"></select></div>
         <div class="campo"><label for="fObs">Observação</label><input id="fObs"></div>
@@ -271,10 +278,15 @@
         <div class="campo"><label for="rForma">Forma</label><select id="rForma"></select></div>
         <div class="campo"><label for="rDono">De quem é</label><select id="rDono"></select></div>
       </div>
-      <div class="campo" id="boxLoja" hidden><label for="rLoja">Onde comprou</label><input id="rLoja" list="dlLojas" placeholder="Ex.: Shopee, Amazon, Kalunga" autocomplete="off"></div>
+      <div class="campo" id="boxLoja" hidden><label for="rLoja">Onde comprou</label><input id="rLoja" list="dlLojas" placeholder="Ex.: Shopee, Amazon, Cacau Show" autocomplete="off"></div>
+      <div class="campo" id="boxDet"><label for="rDet">Detalhes (opcional)</label><input id="rDet" placeholder="Ex.: presente de aniversário, peça do carro"></div>
       <div class="campo" id="boxLivre" hidden><label for="rLivre">No valor livre</label><select id="rLivre">
         <option value="Automático">Automático (o app decide)</option><option value="Semana">Semana (rolê)</option>
         <option value="Itens gerais">Itens gerais</option><option value="Fora do livre">Fora do livre (já planejado)</option></select></div>
+      <div class="acoes-lanc" id="boxAcoesLanc" hidden>
+        <button type="button" class="btn sec" data-acao="abrir-devolver"><svg class="i"><use href="#i-undo-2"/></svg>Devolvi</button>
+        <button type="button" class="btn sec" data-acao="abrir-dividir"><svg class="i"><use href="#i-users"/></svg>Dividir</button>
+      </div>
       <label class="check" id="boxIguais" hidden><input type="checkbox" id="rIguais" checked><span><b id="rIguaisTit">Mudar também os parecidos</b><small>A categoria vale para os outros lançamentos com a mesma descrição, e as próximas compras nesse lugar já vêm com ela.</small></span></label>
       <div class="rodape-sheet linha2" id="rodapeRevisar">
         <button type="button" class="btn sec" data-acao="descartar"><svg class="i"><use href="#i-x"/></svg>Descartar</button>
@@ -298,6 +310,8 @@
     <div class="card lista menu">
       <button type="button" class="item" data-acao="novo"><div class="ic t-berry"><svg class="i"><use href="#i-plus"/></svg></div><div class="corpo"><div class="t1">Novo lançamento</div><div class="t2">gasto, entrada, reembolso ou transferência</div></div><svg class="i sm seta"><use href="#i-chevron-right"/></svg></button>
       <button type="button" class="item" data-acao="ver-guardado"><div class="ic t-green"><svg class="i"><use href="#i-piggy-bank"/></svg></div><div class="corpo"><div class="t1">Dinheiro guardado</div><div class="t2">onde está e quanto rende</div></div><svg class="i sm seta"><use href="#i-chevron-right"/></svg></button>
+      <button type="button" class="item" data-acao="assinaturas"><div class="ic t-roxo"><svg class="i"><use href="#i-refresh-cw"/></svg></div><div class="corpo"><div class="t1">Assinaturas</div><div class="t2">ligar e desligar o que você assina</div></div><svg class="i sm seta"><use href="#i-chevron-right"/></svg></button>
+      <button type="button" class="item" data-acao="ajustes"><div class="ic t-blue"><svg class="i"><use href="#i-sliders"/></svg></div><div class="corpo"><div class="t1">Ajustes</div><div class="t2">o que é essencial para você</div></div><svg class="i sm seta"><use href="#i-chevron-right"/></svg></button>
       <button type="button" class="item" data-acao="em-breve" data-nome="Metas e investimentos"><div class="ic t-amber"><svg class="i"><use href="#i-trending-up"/></svg></div><div class="corpo"><div class="t1">Metas e investimentos</div><div class="t2">em criação</div></div><span class="badge pend">em breve</span></button>
       <button type="button" class="item" data-acao="em-breve" data-nome="Imposto de renda"><div class="ic t-amber"><svg class="i"><use href="#i-landmark"/></svg></div><div class="corpo"><div class="t1">Imposto de renda</div><div class="t2">em criação</div></div><span class="badge pend">em breve</span></button>
     </div>
@@ -321,7 +335,56 @@
       <b>Beri Finanças</b>
       <div class="mut">Versão <?= versao ?></div>
       <p class="mut">Seu app de finanças: lançamentos, faturas, contas do mês e análise. Os dados ficam na sua planilha do Google, e o app roda no Google Apps Script.</p>
+      <p class="creditos">Criado por <b>Wallace Oliveira</b> · Desenvolvido com Claude, da Anthropic</p>
     </div>
+  </section>
+
+  <!-- ============ FOLHA: devolvi ============ -->
+  <section class="sheet" id="sheetDevolver" role="dialog" aria-modal="true" aria-labelledby="tDevolver">
+    <div class="alca"></div>
+    <header><h3 id="tDevolver">Devolvi / foi estornada</h3><button type="button" class="fechar" data-fechar aria-label="Fechar"><svg class="i"><use href="#i-x"/></svg></button></header>
+    <form id="formDevolver" autocomplete="off">
+      <div class="dica" id="devInfo"></div>
+      <div class="seg" id="segDev">
+        <button type="button" data-modo="total" class="on">Devolvi tudo</button>
+        <button type="button" data-modo="parcial">Só uma parte</button>
+      </div>
+      <div class="campo" id="boxDevValor" hidden><label for="devValor">Quanto voltou (ou vai voltar)</label><input id="devValor" inputmode="decimal" placeholder="0,00"></div>
+      <div class="campo"><label for="devData">Quando devolveu</label><input id="devData" type="date"></div>
+      <div class="dica" id="devDica">A compra sai dos seus gastos e fica em "Quem te deve" até o dinheiro voltar. Quando o Pix ou o crédito na fatura chegar, o app liga sozinho à compra.</div>
+      <div class="rodape-sheet"><button type="submit" class="btn pri larga"><svg class="i"><use href="#i-check"/></svg>Confirmar devolução</button></div>
+    </form>
+  </section>
+
+  <!-- ============ FOLHA: dividir ============ -->
+  <section class="sheet" id="sheetDividir" role="dialog" aria-modal="true" aria-labelledby="tDividir">
+    <div class="alca"></div>
+    <header><h3 id="tDividir">Dividir a compra</h3><button type="button" class="fechar" data-fechar aria-label="Fechar"><svg class="i"><use href="#i-x"/></svg></button></header>
+    <form id="formDividir" autocomplete="off">
+      <div class="dica" id="divInfo"></div>
+      <div class="campo"><label for="divQuem">Com quem</label><select id="divQuem"></select></div>
+      <div class="campo"><label for="divParte">Parte da pessoa (total da compra)</label><input id="divParte" inputmode="decimal" placeholder="metade"></div>
+      <div class="dica">Vale para todas as parcelas. A parte da pessoa fica em "Quem te deve", mês a mês, e a fatura continua com o total.</div>
+      <div class="rodape-sheet"><button type="submit" class="btn pri larga"><svg class="i"><use href="#i-check"/></svg>Dividir</button></div>
+    </form>
+  </section>
+
+  <!-- ============ FOLHA: assinaturas ============ -->
+  <section class="sheet" id="sheetAssin" role="dialog" aria-modal="true" aria-labelledby="tAssin">
+    <div class="alca"></div>
+    <header><h3 id="tAssin">Assinaturas</h3><button type="button" class="fechar" data-fechar aria-label="Fechar"><svg class="i"><use href="#i-x"/></svg></button></header>
+    <div class="mut" id="assinResumo" style="font-size:13px;margin-bottom:10px"></div>
+    <div class="card lista" id="assinLista"></div>
+    <div class="dica" style="margin-top:10px">Desligada: some das contas do mês e das faturas previstas, mas fica cadastrada. Se ela aparecer numa fatura, o app pergunta se você voltou a assinar.</div>
+  </section>
+
+  <!-- ============ FOLHA: ajustes (grupos das categorias) ============ -->
+  <section class="sheet" id="sheetAjustes" role="dialog" aria-modal="true" aria-labelledby="tAjustes">
+    <div class="alca"></div>
+    <header><h3 id="tAjustes">Ajustes</h3><button type="button" class="fechar" data-fechar aria-label="Fechar"><svg class="i"><use href="#i-x"/></svg></button></header>
+    <div class="mut" style="font-size:13px;margin-bottom:10px">Em que grupo do 50/40/10 cada categoria entra. Essencial = o que não dá para cortar no mês.</div>
+    <div class="card lista" id="ajustesLista"></div>
+    <div class="rodape-sheet"><button type="button" class="btn pri larga" data-acao="salvar-ajustes"><svg class="i"><use href="#i-check"/></svg>Salvar</button></div>
   </section>
 
   <!-- ============ FOLHA: dinheiro guardado ============ -->
