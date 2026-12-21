@@ -126,9 +126,9 @@
     <!-- ============ FATURA ============ -->
     <section class="view" id="v-fatura">
       <div class="chips" id="fatCartoes"></div>
-      <div class="chips" id="fatMeses"></div>
+      <div class="faixa"><button type="button" class="seta-faixa" data-acao="rolar" data-alvo="fatMeses" data-dir="-1" aria-label="Voltar"><svg class="i"><use href="#i-chevron-left"/></svg></button><div class="chips" id="fatMeses"></div><button type="button" class="seta-faixa" data-acao="rolar" data-alvo="fatMeses" data-dir="1" aria-label="Avançar"><svg class="i"><use href="#i-chevron-right"/></svg></button></div>
       <div class="card fat-resumo" id="fatResumo"></div>
-      <div class="chips" id="fatCats"></div>
+      <div class="faixa"><button type="button" class="seta-faixa" data-acao="rolar" data-alvo="fatCats" data-dir="-1" aria-label="Voltar"><svg class="i"><use href="#i-chevron-left"/></svg></button><div class="chips" id="fatCats"></div><button type="button" class="seta-faixa" data-acao="rolar" data-alvo="fatCats" data-dir="1" aria-label="Avançar"><svg class="i"><use href="#i-chevron-right"/></svg></button></div>
       <div class="card lista" id="fatLista"></div>
     </section>
 
@@ -296,14 +296,32 @@
     <div class="alca"></div>
     <header><h3 id="tMenu">Menu</h3><button type="button" class="fechar" data-fechar aria-label="Fechar"><svg class="i"><use href="#i-x"/></svg></button></header>
     <div class="card lista menu">
-      <button type="button" class="item" data-acao="novo"><div class="ic t-berry"><svg class="i"><use href="#i-plus"/></svg></div><div class="corpo"><div class="t1">Novo lançamento</div><div class="t2">gasto, entrada, reembolso ou transferência</div></div></button>
-      <button type="button" class="item" data-acao="recarregar"><div class="ic t-blue"><svg class="i"><use href="#i-refresh-cw"/></svg></div><div class="corpo"><div class="t1">Atualizar dados</div><div class="t2">ou puxe a tela para baixo</div></div></button>
+      <button type="button" class="item" data-acao="novo"><div class="ic t-berry"><svg class="i"><use href="#i-plus"/></svg></div><div class="corpo"><div class="t1">Novo lançamento</div><div class="t2">gasto, entrada, reembolso ou transferência</div></div><svg class="i sm seta"><use href="#i-chevron-right"/></svg></button>
       <button type="button" class="item" data-acao="ver-guardado"><div class="ic t-green"><svg class="i"><use href="#i-piggy-bank"/></svg></div><div class="corpo"><div class="t1">Dinheiro guardado</div><div class="t2">onde está e quanto rende</div></div><svg class="i sm seta"><use href="#i-chevron-right"/></svg></button>
       <button type="button" class="item" data-acao="em-breve" data-nome="Metas e investimentos"><div class="ic t-amber"><svg class="i"><use href="#i-trending-up"/></svg></div><div class="corpo"><div class="t1">Metas e investimentos</div><div class="t2">em criação</div></div><span class="badge pend">em breve</span></button>
       <button type="button" class="item" data-acao="em-breve" data-nome="Imposto de renda"><div class="ic t-amber"><svg class="i"><use href="#i-landmark"/></svg></div><div class="corpo"><div class="t1">Imposto de renda</div><div class="t2">em criação</div></div><span class="badge pend">em breve</span></button>
-      <button type="button" class="item" data-acao="abrir-planilha"><div class="ic t-blue"><svg class="i"><use href="#i-list"/></svg></div><div class="corpo"><div class="t1">Abrir a planilha</div><div class="t2">Google Sheets</div></div></button>
     </div>
-    <div class="versao" style="padding-bottom:6px">Beri Finanças · v<?= versao ?></div>
+    <div class="card lista menu">
+      <button type="button" class="item" data-acao="abrir-planilha"><div class="ic t-green"><svg class="i"><use href="#i-sheet"/></svg></div><div class="corpo"><div class="t1">Abrir planilha</div><div class="t2">Todos os dados das finanças</div></div><svg class="i sm seta"><use href="#i-external-link"/></svg></button>
+      <button type="button" class="item" data-acao="recarregar"><div class="ic t-blue"><svg class="i"><use href="#i-refresh-cw"/></svg></div><div class="corpo"><div class="t1">Atualizar dados</div><div class="t2">ou puxe a tela para baixo</div></div><svg class="i sm seta"><use href="#i-chevron-right"/></svg></button>
+    </div>
+    <div class="card lista menu">
+      <button type="button" class="item" data-acao="link" data-url="https://w4llolv.github.io/beri/"><div class="ic t-roxo"><svg class="i"><use href="#i-smartphone"/></svg></div><div class="corpo"><div class="t1">Instalar no celular</div><div class="t2">Ícone na tela inicial</div></div><svg class="i sm seta"><use href="#i-external-link"/></svg></button>
+      <button type="button" class="item" data-acao="link" data-url="https://github.com/w4llolv/beri/blob/main/CHANGELOG.md"><div class="ic t-amber"><svg class="i"><use href="#i-sparkles"/></svg></div><div class="corpo"><div class="t1">Novidades</div><div class="t2">O que mudou em cada versão</div></div><svg class="i sm seta"><use href="#i-external-link"/></svg></button>
+      <button type="button" class="item" data-acao="sobre"><div class="ic t-blue"><svg class="i"><use href="#i-info"/></svg></div><div class="corpo"><div class="t1">Sobre</div><div class="t2">Beri Finanças v<?= versao ?></div></div><svg class="i sm seta"><use href="#i-chevron-right"/></svg></button>
+    </div>
+  </section>
+
+  <!-- ============ FOLHA: sobre ============ -->
+  <section class="sheet" id="sheetSobre" role="dialog" aria-modal="true" aria-labelledby="tSobre">
+    <div class="alca"></div>
+    <header><h3 id="tSobre">Sobre</h3><button type="button" class="fechar" data-fechar aria-label="Fechar"><svg class="i"><use href="#i-x"/></svg></button></header>
+    <div class="sobre">
+      <svg class="logo" viewBox="0 0 512 512" aria-hidden="true"><use href="#logo-berry"/></svg>
+      <b>Beri Finanças</b>
+      <div class="mut">Versão <?= versao ?></div>
+      <p class="mut">Seu app de finanças: lançamentos, faturas, contas do mês e análise. Os dados ficam na sua planilha do Google, e o app roda no Google Apps Script.</p>
+    </div>
   </section>
 
   <!-- ============ FOLHA: dinheiro guardado ============ -->

@@ -4,7 +4,7 @@
  * (Extensões > Apps Script). Veja LEIA-ME.md para instalar.
  */
 
-const VERSAO = '2.14.0';
+const VERSAO = '2.15.0';
 // Planilha "Finanças - núcleo (2027)". Usada se o script não estiver dentro da planilha.
 const PLANILHA_ID = '1nklwec4y6T5zAqLTDXaH2NaBAvOel9sDr7cS9Qva_hU';
 
@@ -64,7 +64,7 @@ function onOpen() {
     .addItem('Gerar status do próximo mês', 'gerarStatusProximoMes')
     .addItem('Atualizar contas do mês (depois de editar Contas fixas)', 'atualizarContasDoMes')
     .addSeparator()
-    .addItem('Ajustes da versão 2.14.0 (rodar uma vez)', 'ajustesV250')
+    .addItem('Ajustes da versão 2.15.0 (rodar uma vez)', 'ajustesV250')
     .addSeparator()
     .addItem('Ligar automação (e-mails + Pit Stop)', 'instalarAutomacao')
     .addItem('Rodar automação agora', 'automacaoRodarAgora')
@@ -934,31 +934,96 @@ function getFaturas(ano, mes) {
   const v = ult >= 2 ? lerLanc_(sh, ult, COL_LOJA) : [];
   const hoje = new Date(); const hojeDia = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
   const ref = (ano || hoje.getFullYear()) * 12 + ((mes || hoje.getMonth() + 1) - 1) + 1;   // mês do vencimento da fatura "do mês"
+  const prev = previstasNoCartao_(v, hojeDia);
   return cartoes.map(c => {
     const porVenc = {};
     v.forEach(r => {
       if (!r[0] || r[3] !== 'Despesa' || String(r[6]) !== c.nome || !(r[17] instanceof Date)) return;
       const pg = new Date(r[17].getFullYear(), r[17].getMonth(), r[17].getDate());
       const k = pg.getFullYear() * 12 + pg.getMonth();
-      if (k < ref - 5 || k > ref + 3) return;
+      if (k < ref - 6 || k > ref + 12) return;
       const x = porVenc[k] = porVenc[k] || { venc: pg, total: 0, seu: 0, n: 0, linhas: [] };
       const val = Number(r[4]) || 0;
       x.total += val; x.n++; if (r[8] === DONO_PADRAO) x.seu += val;
       x.linhas.push(r);
     });
+    // assinaturas e contas que ainda vão cair neste cartão (calculadas das Contas fixas; não ficam na planilha)
+    prev.filter(p => p.f.pagaCom === c.nome).forEach(p => {
+      const pg = pagamentoDaCompra_(p.data, c);
+      const k = pg.getFullYear() * 12 + pg.getMonth();
+      if (k < ref - 6 || k > ref + 12) return;
+      const x = porVenc[k] = porVenc[k] || { venc: pg, total: 0, seu: 0, n: 0, linhas: [] };
+      x.prev = x.prev || [];
+      x.prev.push(Object.assign({}, p, { paga: pg }));
+    });
+    // a fatura do mês escolhido existe para todos os cartões, mesmo vazia
+    if (Object.keys(porVenc).length && !porVenc[ref]) porVenc[ref] = { venc: new Date(Math.floor(ref / 12), ref % 12, c.vence || 1), total: 0, seu: 0, n: 0, linhas: [] };
     const ks = Object.keys(porVenc).map(Number).sort((a, b) => a - b);
     const faturas = ks.map(k => {
       const x = porVenc[k], fech = fechamentoDa_(x.venc, c);
-      return { k: k, venc: fmt_(x.venc, 'yyyy-MM-dd'), vence: fmt_(x.venc, 'dd/MM'), fecha: fmt_(fech, 'dd/MM'),
+      const f = { k: k, venc: fmt_(x.venc, 'yyyy-MM-dd'), vence: fmt_(x.venc, 'dd/MM'), fecha: fmt_(fech, 'dd/MM'),
         mesNome: MESES_[x.venc.getMonth()] + '/' + String(x.venc.getFullYear()).slice(2),
         situacao: hojeDia > x.venc ? 'Paga' : hojeDia > fech ? 'Fechada' : 'Aberta',
-        total: Math.round(x.total * 100) / 100, seu: Math.round(x.seu * 100) / 100, n: x.n, itens: itensFatura_(x.linhas) };
+        total: 0, seu: 0, n: x.n, itens: itensFatura_(x.linhas) };
+      const pv = (x.prev || []).map(p => ({
+        id: 'PREV-' + p.f.linha + '-' + k, prevista: true, t: p.data.getTime(), compra: fmt_(p.data, 'dd/MM'), paga: fmt_(p.paga, 'dd/MM'),
+        desc: String(p.f.nome), tipo: 'Despesa', valor: p.valor, categoria: String(p.f.categoria || ''), conta: c.nome, forma: 'Crédito',
+        dono: String(p.f.dono || DONO_PADRAO), parcela: '', livre: '', loja: '', revisar: false,
+      }));
+      const prevTot = pv.reduce((s2, i) => s2 + i.valor, 0), prevSeu = pv.filter(i => i.dono === DONO_PADRAO).reduce((s2, i) => s2 + i.valor, 0);
+      // total = o que já foi lançado + o previsto
+      f.total = Math.round((x.total + prevTot) * 100) / 100;
+      f.seu = Math.round((x.seu + prevSeu) * 100) / 100;
+      f.previsto = Math.round(prevTot * 100) / 100;
+      f.nPrev = pv.length;
+      if (Array.isArray(f.itens)) f.itens = pv.concat(f.itens).sort((a, b) => b.t - a.t);
+      return f;
     });
     let doMes = faturas.findIndex(f => f.k === ref);
     if (doMes < 0) doMes = faturas.findIndex(f => f.k > ref);
     if (doMes < 0) doMes = faturas.length - 1;
     return { cartao: c.nome, fechaDia: c.fecha, venceDia: c.vence, faturas: faturas, doMes: doMes };
   }).filter(c => c.faturas.length);
+}
+/** Data de pagamento (vencimento da fatura) de uma compra no cartão, pela regra de fechamento e vencimento. */
+function pagamentoDaCompra_(d, c) {
+  const fech = c.fecha || 30, venc = c.vence || 5;
+  const m = d.getMonth() + (d.getDate() > fech ? 1 : 0) + (venc <= fech ? 1 : 0);
+  return new Date(d.getFullYear(), m, venc);
+}
+/**
+ * Cobranças futuras das contas fixas pagas no cartão (Spotify, Netflix, Claude, internet...):
+ * do mês atual até 12 meses à frente, só as que ainda não viraram lançamento.
+ * Mensais todo mês; anuais só no mês da renovação. Sem valor na aba Contas fixas = não entra.
+ */
+function previstasNoCartao_(v, hojeDia) {
+  let fixas = [];
+  try { fixas = lerFixas_().filter(f => f.modo === 'Cartão' && f.ativa && f.tipo !== 'Reserva' && Number(f.valor) > 0); } catch (e) { return []; }
+  if (!fixas.length) return [];
+  // status do mês que já saiu do "Pendente" (pago, no cartão) = já lançado
+  const feitos = new Set();
+  const st = aba_(ABA.STATUS), us = ultimaLinha_(st, 1);
+  if (us >= 2) st.getRange(2, 1, us - 1, 5).getValues().forEach(r => {
+    if (r[0] instanceof Date && r[1] && r[4] && r[4] !== 'Pendente') feitos.add(r[1] + '|' + r[0].getFullYear() + '|' + r[0].getMonth());
+  });
+  // lançamento com o mesmo nome no mesmo cartão e mês = já lançado
+  v.forEach(r => {
+    if (r[0] && r[1] instanceof Date && r[3] === 'Despesa') feitos.add(String(r[2]) + '|' + r[1].getFullYear() + '|' + r[1].getMonth() + '|' + r[6]);
+  });
+  const out = [];
+  for (let i = 0; i <= 12; i++) {
+    const a = hojeDia.getFullYear(), m = hojeDia.getMonth() + i;
+    const ini = new Date(a, m, 1), ano = ini.getFullYear(), mes = ini.getMonth();
+    const ultimoDia = new Date(ano, mes + 1, 0).getDate();
+    fixas.forEach(f => {
+      if (!entraNoMes_(f, mes)) return;
+      const data = new Date(ano, mes, Math.min(f.dia || 1, ultimoDia), 12);
+      if (data < hojeDia) return;
+      if (feitos.has(f.nome + '|' + ano + '|' + mes) || feitos.has(f.nome + '|' + ano + '|' + mes + '|' + f.pagaCom)) return;
+      out.push({ f: f, data: data, valor: Math.round(Number(f.valor) * 100) / 100 });
+    });
+  }
+  return out;
 }
 const MESES_ = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 
@@ -983,7 +1048,7 @@ function itensFatura_(linhas) {
     return linhas.slice()
       .sort((a, b) => (b[1] instanceof Date ? b[1].getTime() : 0) - (a[1] instanceof Date ? a[1].getTime() : 0))
       .map(r => ({
-        id: String(r[0]), compra: r[1] instanceof Date ? fmt_(r[1], 'dd/MM') : '', paga: r[17] instanceof Date ? fmt_(r[17], 'dd/MM') : '',
+        id: String(r[0]), t: r[1] instanceof Date ? r[1].getTime() : 0, compra: r[1] instanceof Date ? fmt_(r[1], 'dd/MM') : '', paga: r[17] instanceof Date ? fmt_(r[17], 'dd/MM') : '',
         desc: String(r[2] || ''), tipo: String(r[3] || ''), valor: Number(r[4]) || 0, categoria: String(r[5] || ''), conta: String(r[6] || ''),
         forma: String(r[7] || ''), dono: String(r[8] || ''), parcela: Number(r[10]) > 1 ? String(r[9]) + '/' + String(r[10]) : '',
         livre: r[COL_LIVRE - 1] instanceof Date ? '' : String(r[COL_LIVRE - 1] || ''), loja: r[COL_LOJA - 1] instanceof Date ? '' : String(r[COL_LOJA - 1] || ''),

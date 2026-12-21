@@ -109,13 +109,29 @@
   .fat-mini .mut { font-size: 12.5px; }
   .fat-mini b { display: block; font-size: 17px; font-weight: 700; margin: 2px 0; white-space: nowrap; }
   .fat-mini .pq { font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #v-fatura .chips { margin-bottom: 10px; }
+  #v-fatura > .chips { margin-bottom: 10px; }
   .fat-resumo { margin-bottom: 10px; }
   .aviso-terc { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(96, 165, 250, .1); color: #bfdbfe; font-size: 12.5px; line-height: 1.4; }
   .aviso-terc .i { flex: none; margin-top: 1px; }
   /* menu */
   .menu .item { width: 100%; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
   .menu .item + .item { border-top: 1px solid var(--line); }
+  .menu + .menu { margin-top: 10px; }
+  .sobre { text-align: center; padding: 8px 6px 18px; }
+  .sobre .logo { width: 64px; height: 64px; border-radius: 18px; display: block; margin: 6px auto 10px; }
+  .sobre b { font-size: 18px; }
+  .sobre p { font-size: 13.5px; line-height: 1.5; margin: 12px 0 0; }
+  /* faixa de chips com setas (faturas e categorias) */
+  .faixa { position: relative; display: flex; align-items: center; gap: 4px; margin: 6px 0 10px; }
+  .faixa .chips { flex: 1; min-width: 0; margin: 0; scroll-behavior: smooth; cursor: grab; }
+  .faixa .chips.arrastando { cursor: grabbing; scroll-behavior: auto; }
+  .faixa .chips.arrastando * { pointer-events: none; }
+  .seta-faixa { flex: none; width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; border: 1px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer; }
+  .seta-faixa:disabled { opacity: .3; cursor: default; }
+  .seta-faixa .i { width: 16px; height: 16px; }
+  .item.prevista { opacity: .78; }
+  .item.prevista .t1 { font-style: italic; }
+  .badge.prev { background: rgba(162, 89, 255, .14); color: #c4a1ff; }
   .menu .item:active { background: var(--surface-2); }
   .menu .item .seta { color: var(--muted); flex: none; }
   /* puxar para atualizar */
@@ -208,6 +224,7 @@
   .t-red { background: var(--red-soft); color: var(--red); }
   .t-amber { background: var(--amber-soft); color: var(--amber); }
   .t-blue { background: var(--blue-soft); color: var(--blue); }
+  .t-roxo { background: rgba(162, 89, 255, .14); color: #c4a1ff; }
 
   /* Listas */
   .lista { padding: 0; }

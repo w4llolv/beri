@@ -191,16 +191,46 @@
         <div class="mut">${pontoCor(c.cartao)}${esc(nome(c.cartao))}</div><b class="num">${brl(g.total)}</b>
         <div class="mut pq">${g.seu < 0.005 ? 'só de outras pessoas' : g.total - g.seu > 0.004 ? 'seu <span class="num">' + brl(g.seu) + '</span>' : 'vence ' + esc(g.vence)}</div></button>`; }).join('')}</div>` : '');
   }
+  /* ---------- Faixas de chips com setas (meses e categorias da fatura) ---------- */
+  function alinharMeses(antes) {
+    const box = $('fatMeses');
+    const fazer = () => {
+      if (!box.offsetParent) return;   // aba escondida: alinha quando abrir
+      const anc = box.querySelector('[data-ancora]');
+      box.style.scrollBehavior = 'auto';
+      box.style.paddingRight = '2px';
+      if (anc) {
+        // espaço no fim para a fatura do mês poder ficar encostada à esquerda
+        const pos = anc.offsetLeft - box.offsetLeft;
+        const falta = box.clientWidth - (box.scrollWidth - pos);
+        if (falta > 0) box.style.paddingRight = (falta + 2) + 'px';
+        if (st.fat.ancorar) { box.scrollLeft = pos - 2; st.fat.ancorar = false; } else box.scrollLeft = antes;
+      }
+      box.style.scrollBehavior = '';
+      setasFaixa('fatMeses');
+    };
+    requestAnimationFrame(fazer);
+  }
+  function setasFaixa(id) {
+    const box = $(id), faixa = box.parentElement;
+    const [ant, prox] = faixa.querySelectorAll('.seta-faixa');
+    if (!ant) return;
+    const max = box.scrollWidth - box.clientWidth;
+    ant.disabled = box.scrollLeft <= 2;
+    prox.disabled = box.scrollLeft >= max - 2;
+  }
   function renderFatura() {
     const F = st.dados.faturas || [];
-    if (!F.length) { $('fatCartoes').innerHTML = ''; $('fatMeses').innerHTML = ''; $('fatCats').innerHTML = ''; $('fatResumo').innerHTML = ''; $('fatLista').innerHTML = vazio('credit-card', 'Nenhuma compra no cartão por aqui.'); return; }
+    if (!F.length) { $('fatCartoes').innerHTML = ''; $('fatMeses').innerHTML = ''; $('fatCats').innerHTML = ''; $('fatCats').parentElement.hidden = true; $('fatResumo').innerHTML = ''; $('fatLista').innerHTML = vazio('credit-card', 'Nenhuma compra no cartão por aqui.'); return; }
     let c = F.find(x => x.cartao === st.fat.cartao);
     if (!c) { c = F.find(x => /nubank/i.test(x.cartao)) || F[0]; st.fat.cartao = c.cartao; st.fat.k = null; }
     let f = c.faturas.find(x => x.k === st.fat.k);
-    if (!f) { f = fatDoMes(c); st.fat.k = f.k; st.fat.cat = ''; }
+    if (!f) { f = fatDoMes(c); st.fat.k = f.k; st.fat.cat = ''; st.fat.ancorar = true; }
     $('fatCartoes').innerHTML = F.map(x => `<button type="button" class="chip ${x.cartao === c.cartao ? 'on' : ''}" data-acao="fat-cartao" data-cartao="${esc(x.cartao)}">${pontoCor(x.cartao)}${esc(x.cartao.replace(/ cartão$/i, ''))}</button>`).join('');
-    $('fatMeses').innerHTML = c.faturas.map(x => `<button type="button" class="chip ${x.k === f.k ? 'on' : ''}" data-acao="fat-mes" data-k="${x.k}">${esc(x.mesNome)}<span class="mut"> ${x.situacao === 'Paga' ? '✓' : x.situacao === 'Fechada' ? '•' : ''}</span></button>`).join('');
-    requestAnimationFrame(() => { const box = $('fatMeses'), on = box.querySelector('.on'); if (on) box.scrollLeft = on.offsetLeft - box.clientWidth / 2 + on.clientWidth / 2; });
+    // meses: a fatura do mês (a próxima) fica sempre como a primeira à esquerda; as antigas ficam para trás
+    const boxM = $('fatMeses'), antes = boxM.scrollLeft, ancora = fatDoMes(c);
+    boxM.innerHTML = c.faturas.map(x => `<button type="button" class="chip ${x.k === f.k ? 'on' : ''}" data-acao="fat-mes" data-k="${x.k}"${x.k === ancora.k ? ' data-ancora="1"' : ''}>${esc(x.mesNome)}<span class="mut"> ${x.situacao === 'Paga' ? '✓' : x.situacao === 'Fechada' ? '•' : ''}</span></button>`).join('');
+    alinharMeses(antes);
     const terc = f.total - f.seu;
     const chave = c.cartao + '|' + f.venc;
     if (Array.isArray(f.itens) && !st.fatItens[chave]) st.fatItens[chave] = f.itens;
@@ -209,10 +239,10 @@
     $('fatResumo').style.borderLeft = '4px solid ' + COR_CARTAO(c.cartao);
     $('fatResumo').innerHTML = `<div class="topo"><span class="mut">Vence ${esc(f.vence)} · ${f.situacao === 'Aberta' ? 'fecha' : 'fechou'} ${esc(f.fecha)}</span><span class="badge ${SIT_BADGE[f.situacao]}">${f.situacao}</span></div>
       <b class="num grande">${brl(f.total)}</b>
-      <div class="mut sub">${f.n} ${f.n === 1 ? 'lançamento' : 'lançamentos'}${terc > 0.004 && f.seu > 0.004 ? ' · seu <span class="num">' + brl(f.seu) + '</span> · de outras pessoas <span class="num">' + brl(terc) + '</span>' : ''}</div>
+      <div class="mut sub">${f.n} ${f.n === 1 ? 'lançamento' : 'lançamentos'}${f.nPrev ? ' + ' + f.nPrev + ' ' + (f.nPrev === 1 ? 'prevista' : 'previstas') + ' (<span class="num">' + brl(f.previsto) + '</span>)' : ''}${terc > 0.004 && f.seu > 0.004 ? ' · seu <span class="num">' + brl(f.seu) + '</span> · de outras pessoas <span class="num">' + brl(terc) + '</span>' : ''}</div>
       ${f.seu < 0.005 && f.total > 0.004 ? `<div class="aviso-terc">${ic('users', 'sm')}<span>Nada nesta fatura é seu${outros.length ? ': são compras de ' + esc(outros.join(', ')) : ''}. Não entra nos seus gastos.</span></div>` : ''}`;
     if (!itens) {
-      $('fatCats').innerHTML = '';
+      $('fatCats').innerHTML = ''; $('fatCats').parentElement.hidden = true;
       $('fatLista').innerHTML = '<div class="esq" style="height:64px;margin:12px"></div><div class="esq" style="height:64px;margin:12px"></div>';
       chamar('getFaturaItens', [c.cartao, f.venc]).then(l => {
         if (!Array.isArray(l)) { $('fatLista').innerHTML = vazio('circle-alert', 'Não consegui carregar as compras desta fatura. Puxe a tela para atualizar.'); return; }
@@ -226,17 +256,20 @@
     const cats = Object.entries(porCat).sort((a, b) => b[1] - a[1]);
     if (st.fat.cat && !porCat[st.fat.cat]) st.fat.cat = '';
     $('fatCats').innerHTML = cats.length > 1 ? `<button type="button" class="chip ${!st.fat.cat ? 'on' : ''}" data-acao="fat-cat" data-cat="">Todas</button>` +
-      cats.map(([k, v]) => `<button type="button" class="chip ${st.fat.cat === k ? 'on' : ''}" data-acao="fat-cat" data-cat="${esc(k)}">${esc(k)}<span class="mut num"> ${brlCurto(v).replace('R$ ', '')}</span></button>`).join('') : '';
+      cats.map(([k, v]) => `<button type="button" class="chip ${st.fat.cat === k ? 'on' : ''}" data-acao="fat-cat" data-cat="${esc(k)}">${esc(k)}<span class="mut num"> · ${brlCurto(v)}</span></button>`).join('') : '';
+    $('fatCats').parentElement.hidden = cats.length <= 1;
+    requestAnimationFrame(() => setasFaixa('fatCats'));
     const lista = itens.filter(x => !st.fat.cat || (x.categoria || 'Sem categoria') === st.fat.cat);
     if (!lista.length) { $('fatLista').innerHTML = vazio('credit-card', 'Nenhuma compra nesta fatura.'); return; }
     const tot = lista.reduce((s, x) => s + x.valor, 0);
     let html = st.fat.cat ? `<div class="dia">${esc(st.fat.cat)} · <span class="num">${brl(tot)}</span> · ${lista.length} ${lista.length === 1 ? 'compra' : 'compras'}</div>` : '', dia = null;
     lista.forEach(x => {
-      if (!st.fat.cat && x.compra !== dia) { dia = x.compra; html += `<div class="dia">Compra em ${esc(dia || '–')}</div>`; }
-      const sub = [st.fat.cat ? x.compra : '', x.categoria || 'Sem categoria', x.loja, x.parcela ? 'parcela ' + x.parcela : ''].filter(Boolean).join(' · ');
-      html += `<div class="item" data-lanc="${esc(x.id)}"><div class="ic ${x.dono !== EU ? 't-blue' : 't-berry'}">${ic(ICONE_CAT[x.categoria] || 'receipt')}</div>
+      const grupo = (x.prevista ? 'p' : 'c') + x.compra;
+      if (!st.fat.cat && grupo !== dia) { dia = grupo; html += `<div class="dia">${x.prevista ? 'Cobrança prevista em' : 'Compra em'} ${esc(x.compra || '–')}</div>`; }
+      const sub = [st.fat.cat ? x.compra : '', x.categoria || 'Sem categoria', x.loja, x.parcela ? 'parcela ' + x.parcela : '', x.prevista ? 'ainda não cobrada' : ''].filter(Boolean).join(' · ');
+      html += `<div class="item${x.prevista ? ' prevista' : ''}"${x.prevista ? '' : ` data-lanc="${esc(x.id)}"`}><div class="ic ${x.prevista ? 't-roxo' : x.dono !== EU ? 't-blue' : 't-berry'}">${ic(ICONE_CAT[x.categoria] || 'receipt')}</div>
         <div class="corpo"><div class="t1">${esc(x.desc || x.categoria || 'Sem descrição')}</div><div class="t2">${esc(sub)}</div></div>
-        <div class="dir"><div class="val num">${brl(x.valor)}</div><div class="t2">${x.dono !== EU ? '<span class="badge terc">' + esc(x.dono) + '</span>' : x.revisar ? '<span class="badge pend">revisar</span>' : ''}</div></div></div>`;
+        <div class="dir"><div class="val num">${brl(x.valor)}</div><div class="t2">${x.prevista ? '<span class="badge prev">prevista</span>' : x.dono !== EU ? '<span class="badge terc">' + esc(x.dono) + '</span>' : x.revisar ? '<span class="badge pend">revisar</span>' : ''}</div></div></div>`;
     });
     $('fatLista').innerHTML = html;
   }
@@ -685,7 +718,7 @@
     document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.ir === tela));
     window.scrollTo({ top: 0 });
     if (tela === 'analise' && st.dados) renderAnalise();
-    if (tela === 'fatura' && st.dados) renderFatura();
+    if (tela === 'fatura' && st.dados) { st.fat.ancorar = true; renderFatura(); }
   }
   function mudarMes(d) {
     st.fat.k = null;
@@ -826,10 +859,13 @@
     if (a === 'menu') return abrir('sheetMenu');
     if (a === 'ver-guardado') { fechar(); renderGuardado(); return setTimeout(() => abrir('sheetGuardado'), 200); }
     if (a === 'novo-saldo') return abrirSaldo(el.dataset.onde || '');
+    if (a === 'rolar') { const box = $(el.dataset.alvo); box.scrollBy({ left: Number(el.dataset.dir) * Math.max(120, box.clientWidth * 0.7), behavior: 'smooth' }); return; }
+    if (a === 'link') { window.open(el.dataset.url, '_blank'); return; }
+    if (a === 'sobre') { fechar(); return setTimeout(() => abrir('sheetSobre'), 200); }
     if (a === 'em-breve') return toast((el.dataset.nome || 'Esta parte') + ' ainda está em criação.');
     if (a === 'abrir-planilha') { if (st.cfg && st.cfg.planilhaUrl) window.open(st.cfg.planilhaUrl, '_blank'); return; }
     if (a === 'ver-livre') { const s = ev.target.closest('[data-sem]'); return verLivre(s ? s.dataset.sem : ''); }
-    if (a === 'ir-fatura') { st.fat.cartao = el.dataset.cartao; st.fat.k = null; renderFatura(); return ir('fatura'); }
+    if (a === 'ir-fatura') { st.fat.cartao = el.dataset.cartao; st.fat.k = null; return ir('fatura'); }
     if (a === 'fat-cartao') { st.fat.cartao = el.dataset.cartao; st.fat.k = null; return renderFatura(); }
     if (a === 'fat-mes') { st.fat.k = Number(el.dataset.k); st.fat.cat = ''; return renderFatura(); }
     if (a === 'fat-cat') { st.fat.cat = el.dataset.cat; return renderFatura(); }
@@ -872,6 +908,46 @@
   $('formPagar').addEventListener('submit', salvarPagar);
   $('formRevisar').addEventListener('submit', salvarRevisar);
   $('formSaldo').addEventListener('submit', salvarSaldoForm);
+
+  /* ---------- Chips no PC: roda do mouse e arrastar com o mouse ---------- */
+  document.addEventListener('scroll', ev => { const t = ev.target; if (t && t.id && (t.id === 'fatMeses' || t.id === 'fatCats')) setasFaixa(t.id); }, true);
+  document.addEventListener('wheel', ev => {
+    const box = ev.target.closest && ev.target.closest('.chips');
+    if (!box || box.scrollWidth <= box.clientWidth || Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) return;
+    ev.preventDefault();
+    box.style.scrollBehavior = 'auto';
+    box.scrollLeft += ev.deltaY;
+    box.style.scrollBehavior = '';
+  }, { passive: false });
+  (function () {
+    let box = null, x0 = 0, s0 = 0, moveu = false;
+    document.addEventListener('pointerdown', ev => {
+      if (ev.pointerType !== 'mouse' || ev.button !== 0) return;
+      const b = ev.target.closest && ev.target.closest('.chips');
+      if (!b || b.scrollWidth <= b.clientWidth) return;
+      box = b; x0 = ev.clientX; s0 = b.scrollLeft; moveu = false;
+    });
+    document.addEventListener('pointermove', ev => {
+      if (!box) return;
+      const dx = ev.clientX - x0;
+      if (!moveu && Math.abs(dx) < 6) return;
+      if (!moveu) { moveu = true; box.classList.add('arrastando'); }
+      box.scrollLeft = s0 - dx;
+    });
+    const soltar = () => {
+      if (!box) return;
+      const b = box; box = null;
+      if (moveu) {
+        b.classList.remove('arrastando');
+        // o clique que vem depois de arrastar não escolhe o chip
+        const parar = e => { e.stopPropagation(); e.preventDefault(); };
+        document.addEventListener('click', parar, { capture: true, once: true });
+        setTimeout(() => document.removeEventListener('click', parar, { capture: true }), 50);
+      }
+    };
+    document.addEventListener('pointerup', soltar);
+    document.addEventListener('pointercancel', soltar);
+  })();
 
   /* ---------- Puxar a tela para baixo para atualizar ---------- */
   (function () {

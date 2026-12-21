@@ -1,5 +1,13 @@
 # Versões
 
+## Apps Script 2.15.0 (21/12/2026)
+- Faturas futuras mostram as assinaturas e contas no cartão como "previstas" (mensais todo mês, anuais no mês da renovação), calculadas das Contas fixas, sem gravar na planilha. Quando a cobrança acontece, vira o lançamento de verdade. O total da fatura soma o previsto.
+- Aba Fatura: a fatura do mês fica sempre como a primeira à esquerda, igual para todos os cartões; setas para ver as anteriores e as próximas (até 12 meses).
+- Filtros de categoria mostram o valor em reais (ex.: "Assinaturas · R$ 121").
+- No PC: os chips rolam com a roda do mouse, arrastando com o mouse ou pelas setas.
+- Menu no padrão do Pit Stop: Abrir planilha, Atualizar dados, Instalar no celular, Novidades e Sobre.
+- Automação: instalarAutomacao pede de novo as permissões que faltarem.
+
 ## Apps Script 2.14.0 (19/12/2026)
 - Fatura: as compras vêm junto com os dados do mês (antes a lista podia não aparecer). Se não carregar, o app avisa.
 - Fatura do PicPay aparece sempre, com o aviso quando nada nela é seu.
