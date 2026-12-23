@@ -385,4 +385,12 @@
     .hero .valor { font-size: 34px; }
     .kpi .v { font-size: 14px; }
   }
+  /* 2.17.0: busca, ver todas, reservas */
+  .busca { display: flex; align-items: center; gap: 8px; margin: 10px 0 4px; padding: 0 12px; height: 42px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); color: var(--muted); }
+  .busca:focus-within { border-color: var(--berry); }
+  .busca input { flex: 1; min-width: 0; background: transparent; border: 0; outline: 0; color: var(--text); font: inherit; font-size: 16px; }
+  .busca input::-webkit-search-cancel-button { filter: invert(1) opacity(.6); }
+  .ver-todas { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; padding: 12px; background: transparent; border: 0; border-top: 1px solid var(--line); color: var(--berry); font: inherit; font-weight: 600; font-size: 14px; cursor: pointer; }
+  .bar-row.clicavel { cursor: pointer; }
+  .nota-reserva { font-size: 12px; color: var(--muted); margin-top: 4px; }
 </style>

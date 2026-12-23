@@ -34,7 +34,34 @@
     'Saúde': 'heart-pulse', 'Plano de saúde': 'heart-pulse', 'Educação': 'graduation-cap', 'Lazer e rolês': 'ticket',
     'Compras': 'shopping-bag', 'Assinaturas': 'tv', 'Presentes': 'gift', 'Pets': 'paw-print', 'Investimento': 'piggy-bank',
     'Salário': 'banknote', 'Outras receitas': 'banknote', 'Esportes': 'trending-up',
+    'Estacionamento e pedágio': 'square-parking', 'Lava-rápido': 'droplets', 'Documentos e seguro do carro': 'file-text',
+    'Imprevistos': 'triangle-alert', 'Repasse de terceiros': 'handshake', 'Entre minhas contas': 'arrow-left-right',
+    'Carro': 'car', 'Fatura do cartão': 'credit-card',
   };
+  // Busca: tira acento e caixa; procura em nome, categoria, loja, detalhes, dono e valor
+  const semAcento = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  function bateBusca(x, q) {
+    if (!q) return true;
+    const v = Number(x.valor) || 0;
+    const alvo = semAcento([x.desc, x.categoria, x.loja, x.detalhes, x.dono, x.conta,
+      Math.abs(v).toFixed(2).replace('.', ','), Math.abs(v).toLocaleString('pt-BR', { minimumFractionDigits: 2 })].join(' | '));
+    return semAcento(q).split(/\s+/).filter(Boolean).every(p => alvo.indexOf(p) >= 0);
+  }
+  // Categorias de escolher: as mais usadas em cima, depois todas em ordem alfabética
+  function optsCat(sel) {
+    const c = st.cfg, mais = c.maisUsadas || [], resto = (c.categorias || []).filter(x => mais.indexOf(x) < 0);
+    const o = x => `<option>${esc(x)}</option>`;
+    $(sel).innerHTML = '<option value=""></option>' + (mais.length
+      ? `<optgroup label="Mais usadas">${mais.map(o).join('')}</optgroup><optgroup label="Todas (A a Z)">${resto.map(o).join('')}</optgroup>`
+      : (c.categorias || []).map(o).join(''));
+  }
+  // Carro: no Beri aparece somado; ao tocar, abre por subcategoria
+  const catsCarro = () => (st.cfg && st.cfg.catsCarro) || ['Combustível', 'Estacionamento e pedágio', 'Manutenção carro', 'Lava-rápido', 'Documentos e seguro do carro'];
+  function agruparCarro(porCat) {
+    const out = {}, cc = catsCarro();
+    Object.entries(porCat || {}).forEach(([c, v]) => { const k = cc.indexOf(c) >= 0 ? 'Carro' : c; out[k] = (out[k] || 0) + v; });
+    return out;
+  }
   const iconeLanc = l => l.tipo === 'Receita' ? ['arrow-down-left', 't-green'] : l.tipo === 'Reembolso de terceiro' ? ['hand-coins', 't-blue']
     : l.tipo === 'Transferência' ? ['arrow-left-right', 't-blue'] : [ICONE_CAT[l.categoria] || 'receipt', l.dono !== EU ? 't-blue' : 't-berry'];
 
@@ -134,7 +161,7 @@
     fechar();
     const c = st.cfg;
     st.revisarId = x.id; st.editarCompleto = !!x.forma;
-    opts('rCat', c.categorias, true); opts('rConta', c.contas.map(y => y.nome)); opts('rForma', c.formas); opts('rDono', c.donos);
+    optsCat('rCat'); opts('rConta', c.contas.map(y => y.nome)); opts('rForma', c.formas); opts('rDono', c.donos);
     $('rValor').value = String(x.valor).replace('.', ',');
     $('rDesc').value = x.desc || '';
     $('rCat').value = x.categoria || ''; $('rConta').value = x.conta || ''; $('rForma').value = x.forma || ''; $('rDono').value = x.dono || EU;
@@ -166,14 +193,26 @@
     document.querySelectorAll('#lojasModo .chip').forEach(b => b.classList.toggle('on', b.dataset.modo === modo));
     const rk = (modo === 'mes' ? L.rankingMes : L.ranking) || [];
     $('blocoLojas').hidden = !((L.ranking || []).length || (L.rankingMes || []).length);
-    const max = rk.length ? rk[0].total : 1;
-    $('cardLojas').innerHTML = rk.length ? rk.map(x => `<div class="bar-row" data-acao="ver-loja" data-loja="${esc(x.loja)}" style="padding:10px 16px;cursor:pointer"><div class="top">
-        <div class="ic t-berry" style="width:30px;height:30px;border-radius:10px;display:grid;place-items:center">${ic('shopping-bag', 'sm')}</div>
-        <span class="nome">${esc(x.loja)}</span><b class="num">${brl(x.total)}</b>${ic('chevron-right', 'sm mut')}</div>
-        <div class="barra"><i data-w="${Math.max(3, x.total / max * 100)}"></i></div>
-        <div class="mut" style="font-size:12.5px;margin-top:6px">${x.vezes} ${x.vezes === 1 ? 'compra' : 'compras'}${modo === 'mes' ? ' neste mês (parcelas pelo mês da fatura)' : ''}</div></div>`).join('')
+    $('cardLojas').innerHTML = rk.length ? rk.slice(0, 3).map(x => barraLoja(x, rk[0].total, modo)).join('') +
+        (rk.length > 3 ? `<button type="button" class="ver-todas" data-acao="ver-lojas">Ver todas as ${rk.length} lojas${ic('chevron-right', 'sm')}</button>` : '')
       : vazio('shopping-bag', modo === 'mes' ? 'Nenhuma compra com loja neste mês.' : 'Nenhuma compra com loja nos últimos 12 meses.');
     animarBarras($('cardLojas'));
+  }
+  function barraLoja(x, max, modo) {
+    return `<div class="bar-row" data-acao="ver-loja" data-loja="${esc(x.loja)}" style="padding:10px 16px;cursor:pointer"><div class="top">
+        <div class="ic t-berry" style="width:30px;height:30px;border-radius:10px;display:grid;place-items:center">${ic('shopping-bag', 'sm')}</div>
+        <span class="nome">${esc(x.loja)}</span><b class="num">${brl(x.total)}</b>${ic('chevron-right', 'sm mut')}</div>
+        <div class="barra"><i data-w="${Math.max(3, x.total / (max || 1) * 100)}"></i></div>
+        <div class="mut" style="font-size:12.5px;margin-top:6px">${x.vezes} ${x.vezes === 1 ? 'compra' : 'compras'}${modo === 'mes' ? ' neste mês (parcelas pelo mês da fatura)' : ''}</div></div>`;
+  }
+  /** Todas as lojas (o card mostra só as 3 maiores). */
+  function verLojas() {
+    const L = st.dados.lojas || {}, modo = st.lojasModo || 'ano', rk = (modo === 'mes' ? L.rankingMes : L.ranking) || [];
+    $('tLista').textContent = 'Onde você mais compra';
+    $('listaResumo').innerHTML = `${rk.length} lojas ${modo === 'mes' ? 'neste mês' : 'em 12 meses'} · <b class="num">${brl(rk.reduce((s2, x) => s2 + x.total, 0))}</b> · toque numa loja para ver as compras`;
+    $('listaItens').innerHTML = rk.map(x => barraLoja(x, rk[0].total, modo)).join('');
+    abrir('sheetLista');
+    animarBarras($('listaItens'));
   }
   /** Compras de uma loja: total, parcelas pagas e se já está quitada. */
   function verLoja(loja) {
@@ -247,6 +286,30 @@
     ant.disabled = box.scrollLeft <= 2;
     prox.disabled = box.scrollLeft >= max - 2;
   }
+  // Uma compra da fatura: valor grande = a parcela; embaixo, de qual parcela é e o total da compra
+  function htmlItemFat(x, comData) {
+    const sub = [comData ? x.compra : '', x.categoria || 'Sem categoria', x.loja,
+      x.detalhes, x.prevista ? 'ainda não cobrada' : '', x.estorno ? 'crédito na fatura' : ''].filter(Boolean).join(' · ');
+    const linhaParc = x.parcela ? `<div class="t2">parcela ${esc(x.parcela)}${x.total ? ` · total <span class="num">${brl(x.total)}</span>` : ''}</div>` : '';
+    return `<div class="item${x.prevista ? ' prevista' : ''}${x.estorno ? ' estorno' : ''}"${x.prevista ? '' : ` data-lanc="${esc(x.id)}"`}><div class="ic ${x.prevista ? 't-roxo' : x.estorno ? 't-green' : x.dono !== EU ? 't-blue' : 't-berry'}">${ic(x.estorno ? 'undo-2' : (ICONE_CAT[x.categoria] || 'receipt'))}</div>
+        <div class="corpo"><div class="t1">${esc(x.desc || x.categoria || 'Sem descrição')}</div><div class="t2">${esc(sub)}</div>${linhaParc}</div>
+        <div class="dir"><div class="val num">${brl(x.valor)}</div><div class="t2">${x.prevista ? '<span class="badge prev">prevista</span>' : x.estorno ? '<span class="badge pago">estorno</span>' : x.dono !== EU ? '<span class="badge terc">' + esc(x.dono) + '</span>' : x.revisar ? '<span class="badge pend">revisar</span>' : ''}</div></div></div>`;
+  }
+  // Busca na aba Fatura: procura em todas as faturas carregadas do cartão (antigas e próximas)
+  function renderBuscaFatura(c, q) {
+    $('fatCats').parentElement.hidden = true;
+    const grupos = [];
+    let n = 0, tot = 0;
+    c.faturas.forEach(f => {
+      const it = st.fatItens[c.cartao + '|' + f.venc] || (Array.isArray(f.itens) ? f.itens : []);
+      const ach = it.filter(x => bateBusca(x, q));
+      if (ach.length) { grupos.push([f, ach]); n += ach.length; tot += ach.reduce((s2, x) => s2 + x.valor, 0); }
+    });
+    const nome = esc(c.cartao.replace(/ cartão$/i, ''));
+    if (!n) { $('fatLista').innerHTML = vazio('search', `Nada encontrado para "${esc(q)}" nas faturas do ${nome}.`); return; }
+    $('fatLista').innerHTML = `<div class="dia">${n} ${n === 1 ? 'resultado' : 'resultados'} em todas as faturas do ${nome} · <span class="num">${brl(tot)}</span></div>` +
+      grupos.map(([f, ach]) => `<div class="dia">Fatura ${esc(f.mesNome)} · vence ${esc(f.vence)}</div>` + ach.map(x => htmlItemFat(x, true)).join('')).join('');
+  }
   function renderFatura() {
     const F = st.dados.faturas || [];
     if (!F.length) { $('fatCartoes').innerHTML = ''; $('fatMeses').innerHTML = ''; $('fatCats').innerHTML = ''; $('fatCats').parentElement.hidden = true; $('fatResumo').innerHTML = ''; $('fatLista').innerHTML = vazio('credit-card', 'Nenhuma compra no cartão por aqui.'); return; }
@@ -264,11 +327,13 @@
     if (Array.isArray(f.itens) && !st.fatItens[chave]) st.fatItens[chave] = f.itens;
     const itens = st.fatItens[chave];
     const outros = itens ? [...new Set(itens.filter(x => x.dono !== EU).map(x => x.dono))] : [];
+    const busca = ($('fatBusca').value || '').trim();
     $('fatResumo').style.borderLeft = '4px solid ' + COR_CARTAO(c.cartao);
     $('fatResumo').innerHTML = `<div class="topo"><span class="mut">Vence ${esc(f.vence)} · ${f.situacao === 'Aberta' ? 'fecha' : 'fechou'} ${esc(f.fecha)}</span><span class="badge ${SIT_BADGE[f.situacao]}">${f.situacao}</span></div>
       <b class="num grande">${brl(f.total)}</b>
       <div class="mut sub">${f.n} ${f.n === 1 ? 'lançamento' : 'lançamentos'}${f.nPrev ? ' + ' + f.nPrev + ' ' + (f.nPrev === 1 ? 'prevista' : 'previstas') + ' (<span class="num">' + brl(f.previsto) + '</span>)' : ''}${terc > 0.004 && f.seu > 0.004 ? ' · seu <span class="num">' + brl(f.seu) + '</span> · de outras pessoas <span class="num">' + brl(terc) + '</span>' : ''}</div>
       ${f.seu < 0.005 && f.total > 0.004 ? `<div class="aviso-terc">${ic('users', 'sm')}<span>Nada nesta fatura é seu${outros.length ? ': são compras de ' + esc(outros.join(', ')) : ''}. Não entra nos seus gastos.</span></div>` : ''}`;
+    if (busca) return renderBuscaFatura(c, busca);
     if (!itens) {
       $('fatCats').innerHTML = ''; $('fatCats').parentElement.hidden = true;
       $('fatLista').innerHTML = '<div class="esq" style="height:64px;margin:12px"></div><div class="esq" style="height:64px;margin:12px"></div>';
@@ -294,13 +359,7 @@
     lista.forEach(x => {
       const grupo = (x.prevista ? 'p' : 'c') + x.compra;
       if (!st.fat.cat && grupo !== dia) { dia = grupo; html += `<div class="dia">${x.prevista ? 'Cobrança prevista em' : 'Compra em'} ${esc(x.compra || '–')}</div>`; }
-      // valor grande = a parcela; embaixo, de qual parcela é e o total da compra
-      const sub = [st.fat.cat ? x.compra : '', x.categoria || 'Sem categoria', x.loja,
-        x.detalhes, x.prevista ? 'ainda não cobrada' : '', x.estorno ? 'crédito na fatura' : ''].filter(Boolean).join(' · ');
-      const linhaParc = x.parcela ? `<div class="t2">parcela ${esc(x.parcela)}${x.total ? ` · total <span class="num">${brl(x.total)}</span>` : ''}</div>` : '';
-      html += `<div class="item${x.prevista ? ' prevista' : ''}${x.estorno ? ' estorno' : ''}"${x.prevista ? '' : ` data-lanc="${esc(x.id)}"`}><div class="ic ${x.prevista ? 't-roxo' : x.estorno ? 't-green' : x.dono !== EU ? 't-blue' : 't-berry'}">${ic(x.estorno ? 'undo-2' : (ICONE_CAT[x.categoria] || 'receipt'))}</div>
-        <div class="corpo"><div class="t1">${esc(x.desc || x.categoria || 'Sem descrição')}</div><div class="t2">${esc(sub)}</div>${linhaParc}</div>
-        <div class="dir"><div class="val num">${brl(x.valor)}</div><div class="t2">${x.prevista ? '<span class="badge prev">prevista</span>' : x.estorno ? '<span class="badge pago">estorno</span>' : x.dono !== EU ? '<span class="badge terc">' + esc(x.dono) + '</span>' : x.revisar ? '<span class="badge pend">revisar</span>' : ''}</div></div></div>`;
+      html += htmlItemFat(x, !!st.fat.cat);
     });
     $('fatLista').innerHTML = html;
   }
@@ -309,8 +368,10 @@
     const total = it.reduce((s, x) => s + x.valor, 0);
     $('tLista').textContent = cat ? cat : qual === 'entradas' ? 'Entrou no mês' : qual === 'saidas' ? 'Saiu no mês' : 'Meus gastos do mês';
     const ord = it.slice().sort((a, b) => b.valor - a.valor);
-    $('listaResumo').innerHTML = `${it.length} lançamento(s) · total <b class="num">${brl(total)}</b>${qual === 'gastos' ? ' · toque para corrigir a categoria' : qual === 'saidas' ? ' · inclui o que você pagou por outras pessoas' : ''}`;
-    $('listaItens').innerHTML = ord.length ? ord.map(x => `<div class="item" data-lanc="${esc(x.id)}"><div class="ic ${qual === 'entradas' ? 't-green' : 't-berry'}">${ic(qual === 'entradas' ? 'arrow-down-left' : (ICONE_CAT[x.categoria] || 'receipt'))}</div>
+    $('listaResumo').innerHTML = `${it.length} lançamento(s) · total <b class="num">${brl(total)}</b>${qual === 'gastos' ? ' · toque para corrigir a categoria' : qual === 'saidas' ? '<br>O que saiu das suas contas: Pix, débito, boleto e as faturas pagas no mês (uma linha por cartão; toque para ver as compras).' : ''}`;
+    $('listaItens').innerHTML = ord.length ? ord.map(x => x.fatura ? `<div class="item" data-acao="ir-fatura" data-cartao="${esc(x.cartao)}" style="cursor:pointer"><div class="ic t-berry">${ic('credit-card')}</div>
+      <div class="corpo"><div class="t1">${esc(x.desc)}</div><div class="t2">compras no cartão pagas neste mês</div></div>
+      <div class="dir"><div class="val num">${brl(x.valor)}</div></div>${ic('chevron-right', 'sm mut')}</div>` : `<div class="item" data-lanc="${esc(x.id)}"><div class="ic ${qual === 'entradas' ? 't-green' : 't-berry'}">${ic(qual === 'entradas' ? 'arrow-down-left' : (ICONE_CAT[x.categoria] || 'receipt'))}</div>
       <div class="corpo"><div class="t1">${esc(x.desc || x.categoria || 'Sem descrição')}</div><div class="t2">${esc([x.data, x.categoria || 'Sem categoria', x.conta].filter(Boolean).join(' · '))}</div></div>
       <div class="dir"><div class="val num ${qual === 'entradas' ? 'pos' : ''}">${brl(x.valor)}</div>${x.dono && x.dono !== EU ? `<div class="t2"><span class="badge terc">${esc(x.dono)}</span></div>` : ''}</div></div>`).join('')
       : vazio('list', 'Nada neste mês.');
@@ -322,7 +383,7 @@
     modoRevisar(false);
     st.revisarId = x.id;
     const c = st.cfg;
-    opts('rCat', c.categorias, true); opts('rConta', c.contas.map(y => y.nome)); opts('rForma', c.formas); opts('rDono', c.donos);
+    optsCat('rCat'); opts('rConta', c.contas.map(y => y.nome)); opts('rForma', c.formas); opts('rDono', c.donos);
     $('rValor').value = String(x.valor).replace('.', ',');
     $('rDesc').value = x.desc || '';
     $('rCat').value = x.categoria || ''; $('rConta').value = x.conta || ''; $('rForma').value = x.forma || ''; $('rDono').value = x.dono || EU;
@@ -397,19 +458,34 @@
       <div class="dir">${acao}</div></div>`;
   }
 
-  function barraMedia(x) {
+  function barraMedia(x, i) {
     const pct = x.valor ? x.gasto / x.valor * 100 : 0, resto = x.valor - x.gasto;
-    return `<div class="bar-row"><div class="top">
+    return `<div class="bar-row clicavel" data-acao="ver-media" data-i="${i}"><div class="top">
       <div class="ic t-berry" style="width:30px;height:30px;border-radius:10px;display:grid;place-items:center">${ic(ICONE_CAT[x.categoria] || 'wallet', 'sm')}</div>
-      <span class="nome">${esc(x.item)}</span><b class="num">${brl(x.gasto)}</b></div>
+      <span class="nome">${esc(x.item)}</span><b class="num">${brl(x.gasto)}</b>${ic('chevron-right', 'sm mut')}</div>
       <div class="barra"><i style="width:${Math.min(100, Math.max(3, pct))}%;${resto < 0 ? 'background:var(--red)' : ''}"></i></div>
-      <div class="mut" style="font-size:12.5px;margin-top:6px">de <span class="num">${brlCurto(x.valor)}</span> · ${resto >= 0 ? 'sobra <span class="num">' + brl(resto) + '</span>' : 'passou <span class="num">' + brl(-resto) + '</span>'} · ${x.vezes} ${x.vezes === 1 ? 'vez' : 'vezes'}</div></div>`;
+      <div class="mut" style="font-size:12.5px;margin-top:6px">de <span class="num">${brlCurto(x.valor)}</span> · ${resto >= 0 ? 'sobra <span class="num">' + brl(resto) + '</span>' : 'passou <span class="num">' + brl(-resto) + '</span> (foi para o valor livre)'} · ${x.vezes} ${x.vezes === 1 ? 'vez' : 'vezes'}${x.foraTotal > 0.004 ? ` · <span class="num">${brl(x.foraTotal)}</span> fora da reserva` : ''}</div></div>`;
+  }
+  /** Compras de uma reserva (média): o que entrou, o excedente e o que ficou de fora (foi para o valor livre). */
+  function verMedia(i) {
+    const x = ((st.dados.orcamento || {}).medias || [])[Number(i)];
+    if (!x) return;
+    const item = y => `<div class="item" data-lanc="${esc(y.id)}"><div class="ic t-berry">${ic(ICONE_CAT[y.categoria] || 'receipt')}</div>
+      <div class="corpo"><div class="t1">${esc(y.desc || y.categoria)}</div><div class="t2">${esc([y.data, y.categoria, y.conta, y.parcela ? 'parcela ' + y.parcela : ''].filter(Boolean).join(' · '))}</div></div>
+      <div class="dir"><div class="val num">${brl(y.valor)}</div></div></div>`;
+    $('tLista').textContent = x.item;
+    $('listaResumo').innerHTML = `Reservado <b class="num">${brl(x.valor)}</b> · gasto <b class="num">${brl(x.gasto)}</b>` +
+      (x.excedente > 0.004 ? ` · <span class="neg">passou <span class="num">${brl(x.excedente)}</span>, que foi para o valor livre</span>` : '') +
+      (x.regra && x.regra.length ? `<br>Só entra na reserva o que tiver: ${esc(x.regra.join(', '))}. Para mudar, toque na compra e escolha "No valor livre".` : '');
+    $('listaItens').innerHTML = (x.itens.length ? `<div class="dia">Na reserva · ${x.itens.length} ${x.itens.length === 1 ? 'compra' : 'compras'}</div>` + x.itens.map(item).join('') : vazio('wallet', 'Nada na reserva neste mês.')) +
+      ((x.fora || []).length ? `<div class="dia">Fora da reserva (foi para o valor livre) · <span class="num">${brl(x.foraTotal)}</span></div>` + x.fora.map(item).join('') : '');
+    abrir('sheetLista');
   }
   function renderOrcamento() {
     const o = st.dados.orcamento || {};
     const m = o.medias || [];
     $('blocoMedias').hidden = !m.length;
-    $('cardMedias').innerHTML = m.map(barraMedia).join('');
+    $('cardMedias').innerHTML = m.map((x, i) => barraMedia(x, i)).join('');
     const L = o.livre;
     $('blocoLivre').hidden = !L;
     if (!L) return;
@@ -462,7 +538,7 @@
     it.forEach(x => { const c = x.categoria || 'Sem categoria'; (porCat[c] = porCat[c] || []).push(x); });
     $('listaItens').innerHTML = Object.entries(porCat).map(([c, xs]) => [c, xs, xs.reduce((s, x) => s + x.valor, 0)]).sort((a, b) => b[2] - a[2])
       .map(([c, xs, sub]) => `<div class="dia">${esc(c)} · <span class="num">${brl(sub)}</span></div>` + xs.sort((a, b) => b.valor - a.valor).map(x => `<div class="item" data-lanc="${esc(x.id)}"><div class="ic t-berry">${ic(ICONE_CAT[x.categoria] || 'receipt')}</div>
-        <div class="corpo"><div class="t1">${esc(x.desc || x.categoria)}</div><div class="t2">${esc([x.data, x.conta].filter(Boolean).join(' · '))}</div></div>
+        <div class="corpo"><div class="t1">${esc(x.desc || x.categoria)}</div><div class="t2">${esc([x.data, x.conta, x.nota || ''].filter(Boolean).join(' · '))}</div></div>
         <div class="dir"><div class="val num">${brl(x.valor)}</div></div></div>`).join('')).join('') || vazio('list', 'Nada neste mês.');
     abrir('sheetLista');
   }
@@ -488,13 +564,15 @@
 
   /* ---------- Ajustes (menu): grupo de cada categoria no 50/40/10 ---------- */
   const GRUPOS_NOME = [['essenciais', 'Essencial'], ['naoEssenciais', 'Não essencial'], ['investimentos', 'Investimento']];
-  const CATS_FORA_AJUSTE = ['Salário', 'Outras receitas', 'Pagamento de fatura'];
+  const CATS_FORA_AJUSTE = ['Salário', 'Outras receitas', 'Pagamento de fatura', 'Repasse de terceiros', 'Entre minhas contas'];
   function renderAjustes() {
     const c = st.cfg || {}, g = Object.assign({}, c.grupos || {});
     st.ajGrupos = g;
-    $('ajustesLista').innerHTML = (c.categorias || []).filter(x => x && CATS_FORA_AJUSTE.indexOf(x) < 0).map(cat => `<div class="ajuste-cat">
+    const res = c.catsReserva || [];
+    $('ajustesLista').innerHTML = (c.categorias || []).filter(x => x && CATS_FORA_AJUSTE.indexOf(x) < 0).slice().sort((a, b) => a.localeCompare(b, 'pt-BR')).map(cat => `<div class="ajuste-cat">
         <div class="t1">${ic(ICONE_CAT[cat] || 'receipt', 'sm')}${esc(cat)}</div>
-        <div class="seg seg3" data-cat="${esc(cat)}">${GRUPOS_NOME.map(([k, n]) => `<button type="button" data-acao="aj-grupo" data-grupo="${k}" class="${(g[cat] || 'naoEssenciais') === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>`).join('');
+        ${res.indexOf(cat) >= 0 ? `<div class="nota-reserva">Pela reserva: o que cabe no valor reservado é essencial; o que passar ou fugir da regra vai para o valor livre.</div>`
+        : `<div class="seg seg3" data-cat="${esc(cat)}">${GRUPOS_NOME.map(([k, n]) => `<button type="button" data-acao="aj-grupo" data-grupo="${k}" class="${(g[cat] || 'naoEssenciais') === k ? 'on' : ''}">${n}</button>`).join('')}</div>`}</div>`).join('');
   }
   function salvarAjustes() {
     ocupado(true, 'Salvando…');
@@ -590,11 +668,30 @@
       carregar(false).then(() => { renderGuardado(); abrir('sheetGuardado'); }, () => {});
     }).catch(e => { ocupado(false); toast(msgErro(e), true); });
   }
+  // Um gasto de reserva pode vir em duas partes (dentro da reserva e excedente): junta para listar por categoria
+  function juntarPartes(it) {
+    const por = {}, out = [];
+    it.forEach(x => { const k = String(x.id); if (por[k]) por[k].valor += x.valor; else { por[k] = Object.assign({}, x, { nota: '' }); out.push(por[k]); } });
+    return out;
+  }
   function verCat(cat) {
     if (cat === CAT_AJUDA) { const q = Object.keys(st.dados.resumo.repasse || {})[0]; return q ? verRepasse(q) : null; }
-    const it = ((st.dados.gastos || {}).itens || []).filter(x => (x.categoria || 'Sem categoria') === cat);
+    const carro = cat === 'Carro', cc = catsCarro();
+    const it = juntarPartes(((st.dados.gastos || {}).itens || []).filter(x => carro ? cc.indexOf(x.categoria) >= 0 : (x.categoria || 'Sem categoria') === cat));
     const total = it.reduce((s, x) => s + x.valor, 0);
     $('tLista').textContent = cat;
+    if (carro) {
+      // Carro: somado aqui, separado por subcategoria ao abrir
+      const por = {};
+      it.forEach(x => { (por[x.categoria] = por[x.categoria] || []).push(x); });
+      $('listaResumo').innerHTML = `${it.length} lançamento(s) · total <b class="num">${brl(total)}</b> · ` +
+        Object.entries(por).map(([c, xs]) => [c, xs.reduce((s2, x) => s2 + x.valor, 0)]).sort((a, b) => b[1] - a[1]).map(([c, v]) => `${esc(c)} <span class="num">${brlCurto(v)}</span>`).join(' · ');
+      $('listaItens').innerHTML = Object.entries(por).map(([c, xs]) => [c, xs, xs.reduce((s2, x) => s2 + x.valor, 0)]).sort((a, b) => b[2] - a[2])
+        .map(([c, xs, sub]) => `<div class="dia">${esc(c)} · <span class="num">${brl(sub)}</span></div>` + xs.sort((a, b) => b.valor - a.valor).map(x => `<div class="item" data-lanc="${esc(x.id)}"><div class="ic t-berry">${ic(ICONE_CAT[x.categoria] || 'car')}</div>
+          <div class="corpo"><div class="t1">${esc(x.desc || x.categoria)}</div><div class="t2">${esc([x.data, x.conta, x.parcela ? 'parcela ' + x.parcela : '', x.nota || ''].filter(Boolean).join(' · '))}</div></div>
+          <div class="dir"><div class="val num">${brl(x.valor)}</div></div></div>`).join('')).join('') || vazio('car', 'Nada de carro neste mês.');
+      return abrir('sheetLista');
+    }
     $('listaResumo').innerHTML = `${it.length} lançamento(s) · total <b class="num">${brl(total)}</b> · toque para corrigir a categoria`;
     $('listaItens').innerHTML = it.map(x => `<div class="item" data-lanc="${esc(x.id)}"><div class="ic t-berry">${ic(ICONE_CAT[x.categoria] || 'receipt')}</div>
       <div class="corpo"><div class="t1">${esc(x.desc || x.categoria)}</div><div class="t2">${esc([x.data, x.conta, x.loja, x.parcela ? 'parcela ' + x.parcela : ''].filter(Boolean).join(' · '))}</div></div>
@@ -639,7 +736,7 @@
       <div class="sec-tit"><h2>Como o dinheiro se dividiu no ano</h2></div>
       <div class="card">${htmlDivisao(A.grupos, D, A.base, ` Total do ano: <span class="num">${brl(A.gastos)}</span>.`).replace(/data-acao="ver-grupo"[^>]*style="cursor:pointer"/g, '').replace(/<svg class="i sm mut"><use href="#i-chevron-right"\/><\/svg>/g, '')}</div>
       <div class="sec-tit"><h2>Para onde foi o dinheiro no ano</h2></div>
-      <div class="card">${htmlCategorias(A.porCategoria, A.gastos + A.meses.reduce((s, x) => s + (x.ajuda || 0), 0), false)}</div>`;
+      <div class="card">${htmlCategorias(agruparCarro(A.porCategoria), A.gastos + A.meses.reduce((s, x) => s + (x.ajuda || 0), 0), false)}</div>`;
     animarBarras($('anaAno'));
   }
   function verRepasse(quem) {
@@ -655,7 +752,7 @@
   function renderInicio() {
     const r = st.dados.resumo;
     // Saldo do mês: todo o dinheiro que entrou e saiu, inclusive o de outras pessoas (mãe, amiga, reembolsos)
-    const entrou = r.receitas + r.reembolsos, saiu = r.despesasMinhas + r.despesasTerceiros;
+    const entrou = r.receitas + r.reembolsos, saiu = r.saiu != null ? r.saiu : r.despesasMinhas + r.despesasTerceiros;
     const saldo = entrou - saiu;
     $('heroSobra').innerHTML = `<small>R$</small>${(saldo).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     $('heroSobra').className = 'valor num ' + (saldo < 0 ? 'neg' : '');
@@ -692,14 +789,15 @@
   const FILTRO_FN = {
     tudo: () => true, meus: x => x.tipo === 'Despesa' && x.dono === EU, credito: x => x.forma === 'Crédito',
     entradas: x => x.tipo === 'Receita' || x.tipo === 'Reembolso de terceiro', terceiros: x => x.dono !== EU,
-    outros: x => x.tipo === 'Despesa' && (!x.categoria || x.categoria === 'Outros'),
+    outros: x => x.tipo === 'Despesa' && !x.categoria,
   };
   function renderExtrato() {
     const l = (st.dados.lancamentos || []).filter(x => x.forma !== 'Crédito');
     const f = FILTRO_FN[st.filtro] || FILTRO_FN.tudo;
-    const lista = l.filter(f);
+    const q = ($('extBusca').value || '').trim();
+    const lista = l.filter(f).filter(x => bateBusca(x, q));
     $('filtros').innerHTML = FILTROS.map(([k, t]) => `<button type="button" class="chip ${st.filtro === k ? 'on' : ''}" data-filtro="${k}">${t}<span class="mut"> ${l.filter(FILTRO_FN[k]).length}</span></button>`).join('');
-    if (!lista.length) { $('listaExtrato').innerHTML = vazio('list', 'Nenhum lançamento aqui.'); return; }
+    if (!lista.length) { $('listaExtrato').innerHTML = vazio(q ? 'search' : 'list', q ? 'Nada encontrado para "' + esc(q) + '" neste mês.' : 'Nenhum lançamento aqui.'); return; }
     let html = '', dia = '';
     lista.forEach(x => {
       if (x.paga !== dia) { dia = x.paga; html += `<div class="dia">Pago em ${esc(dia)}</div>`; }
@@ -782,7 +880,7 @@
       ` Total do mês: <span class="num">${brl(g.total)}</span>.`);
     // o que saiu do seu bolso para cobrir as contas da mãe aparece como categoria própria
     const ajuda = Object.values(r.repasse || {}).reduce((s, x) => s + Math.max(0, x.pago - x.recebido), 0);
-    const pc = Object.assign({}, g.porCategoria);
+    const pc = agruparCarro(g.porCategoria);
     if (ajuda > 0.004) pc[CAT_AJUDA] = ajuda;
     $('cardCategorias').innerHTML = htmlCategorias(pc, g.total + (ajuda > 0.004 ? ajuda : 0), true);
     renderFuturo();
@@ -856,7 +954,7 @@
     const c = st.cfg;
     opts('fConta', c.contas.map(x => x.nome));
     opts('fForma', c.formas);
-    opts('fCat', c.categorias, true);
+    optsCat('fCat');
     opts('fDono', c.donos);
     opts('fEtiq', c.etiquetas.filter(Boolean), true);
     opts('fDivQuem', pessoasDividir());
@@ -1006,7 +1104,9 @@
     if (a === 'em-breve') return toast((el.dataset.nome || 'Esta parte') + ' ainda está em criação.');
     if (a === 'abrir-planilha') { if (st.cfg && st.cfg.planilhaUrl) window.open(st.cfg.planilhaUrl, '_blank'); return; }
     if (a === 'ver-livre') { const s = ev.target.closest('[data-sem]'); return verLivre(s ? s.dataset.sem : ''); }
-    if (a === 'ir-fatura') { st.fat.cartao = el.dataset.cartao; st.fat.k = null; return ir('fatura'); }
+    if (a === 'ir-fatura') { fechar(); st.fat.cartao = el.dataset.cartao; st.fat.k = null; return ir('fatura'); }
+    if (a === 'ver-media') return verMedia(el.dataset.i);
+    if (a === 'ver-lojas') return verLojas();
     if (a === 'fat-cartao') { st.fat.cartao = el.dataset.cartao; st.fat.k = null; return renderFatura(); }
     if (a === 'fat-mes') { st.fat.k = Number(el.dataset.k); st.fat.cat = ''; return renderFatura(); }
     if (a === 'fat-cat') { st.fat.cat = el.dataset.cat; return renderFatura(); }
@@ -1051,6 +1151,8 @@
   $('formSaldo').addEventListener('submit', salvarSaldoForm);
   $('formDevolver').addEventListener('submit', salvarDevolver);
   $('formDividir').addEventListener('submit', salvarDividir);
+  $('fatBusca').addEventListener('input', () => { if (st.dados) renderFatura(); });
+  $('extBusca').addEventListener('input', () => { if (st.dados) renderExtrato(); });
   $('segDev').addEventListener('click', ev => {
     const b = ev.target.closest('button[data-modo]'); if (!b) return;
     st.devModo = b.dataset.modo;

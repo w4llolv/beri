@@ -36,6 +36,7 @@ const AUTO_CHAVES = {
   'Forma do Shell Box': ['Crédito', 'Crédito, Débito ou Pix.'],
   'Meu nome nos extratos': ['', 'Parte do seu nome como aparece nos Pix entre suas contas (vira Transferência, não despesa).'],
   'Quem paga pela amiga': ['', 'Nomes (separados por ;) de quem manda o Pix da parcela da amiga. Vira "Reembolso de terceiro", dono Amiga PicPay.'],
+  'Quem manda o repasse da mãe': ['', 'Nomes (separados por ;) como aparecem no Pix da mãe. Pix recebido vira repasse (dono Mãe); Pix enviado a ela vira "Devolução para a mãe".'],
   'Pit Stop - planilha': [null, 'ID da planilha "App | Pit Stop". Vazio = não envia nada.'],
   'Enviar ao Pit Stop desde': [null, 'Só envia ao Pit Stop lançamentos com data a partir desta.'],
   'Última execução': ['', '(preenchido sozinho)'],
@@ -48,14 +49,16 @@ const AUTO_REGRAS_PADRAO = [
   ['barbearia', 'Cuidado pessoal'], ['barbershop', 'Cuidado pessoal'], ['salao', 'Cuidado pessoal'],
   ['jmrc', 'Almoço trabalho'], ['july', 'Almoço trabalho'], ['verona', 'Combustível'],
   ['mercadocar', 'Manutenção carro'], ['mercado car', 'Manutenção carro'], ['funilaria', 'Manutenção carro'],
-  ['autocenter', 'Manutenção carro'], ['lava rapido', 'Manutenção carro'],
+  ['autocenter', 'Manutenção carro'], ['lava rapido', 'Lava-rápido'], ['wash', 'Lava-rápido'], ['lava jato', 'Lava-rápido'],
+  ['juniya', 'Cuidado pessoal'], ['junya', 'Cuidado pessoal'], ['lente de contato', 'Saúde'], ['lentes', 'Saúde'],
   ['shellbox', 'Combustível'], ['eventim', 'Lazer e rolês'], ['sympla', 'Lazer e rolês'], ['decolar', 'Lazer e rolês'],
   ['hirota', 'Mercado'], ['amazonprime', 'Compras'], ['ultragaz', 'Contas de casa'], ['liquigas', 'Contas de casa'],
   ['autopass', 'Transporte'], ['bilhete unico', 'Transporte'], ['magalupay', 'Compras'],
   ['shell', 'Combustível'], ['posto', 'Combustível'], ['ipiranga', 'Combustível'], ['petrobras', 'Combustível'],
   ['auto posto', 'Combustível'], ['combustiveis', 'Combustível'],
-  ['pedagio', 'Transporte'], ['sem parar', 'Transporte'], ['conectcar', 'Transporte'], ['veloe', 'Transporte'],
-  ['uber', 'Transporte'], ['99app', 'Transporte'], ['99 ', 'Transporte'], ['estapar', 'Transporte'], ['estacionamento', 'Transporte'],
+  ['pedagio', 'Estacionamento e pedágio'], ['sem parar', 'Estacionamento e pedágio'], ['conectcar', 'Estacionamento e pedágio'], ['veloe', 'Estacionamento e pedágio'],
+  ['uber', 'Transporte'], ['99app', 'Transporte'], ['99 ', 'Transporte'], ['estapar', 'Estacionamento e pedágio'], ['estacionamento', 'Estacionamento e pedágio'],
+  ['estac ', 'Estacionamento e pedágio'], ['parking', 'Estacionamento e pedágio'], ['cartao top', 'Transporte'],
   ['ifood', 'Alimentação fora'], ['rappi', 'Alimentação fora'], ['restaurante', 'Alimentação fora'], ['lanchonete', 'Alimentação fora'],
   ['padaria', 'Alimentação fora'], ['burger', 'Alimentação fora'], ['mcdonalds', 'Alimentação fora'], ['pizza', 'Alimentação fora'],
   ['mercado', 'Mercado'], ['supermercado', 'Mercado'], ['carrefour', 'Mercado'], ['assai', 'Mercado'], ['atacadao', 'Mercado'],
@@ -65,14 +68,14 @@ const AUTO_REGRAS_PADRAO = [
   ['uber one', 'Assinaturas'], ['youtube', 'Assinaturas'], ['google one', 'Assinaturas'], ['amazon prime', 'Assinaturas'],
   ['enel', 'Contas de casa'], ['sabesp', 'Contas de casa'], ['comgas', 'Contas de casa'], ['naturgy', 'Contas de casa'],
   ['vivo', 'Contas de casa'], ['claro', 'Contas de casa'], ['tim ', 'Contas de casa'], ['nucel', 'Contas de casa'],
-  ['detran', 'Manutenção carro'], ['autopecas', 'Manutenção carro'], ['oficina', 'Manutenção carro'], ['pneu', 'Manutenção carro'],
+  ['detran', 'Documentos e seguro do carro'], ['ipva', 'Documentos e seguro do carro'], ['licenciamento', 'Documentos e seguro do carro'], ['autopecas', 'Manutenção carro'], ['oficina', 'Manutenção carro'], ['pneu', 'Manutenção carro'],
   ['petz', 'Pets'], ['cobasi', 'Pets'], ['petshop', 'Pets'],
   ['kabum', 'Compras'], ['mercadolivre', 'Compras'], ['mercado livre', 'Compras'], ['amazon', 'Compras'], ['shopee', 'Compras'],
   ['magalu', 'Compras'], ['magazine luiza', 'Compras'], ['aliexpress', 'Compras'], ['shein', 'Compras'],
   ['decathlon', 'Esportes'], ['centauro', 'Esportes'], ['ticketsports', 'Esportes'], ['smart fit', 'Esportes'],
   ['cinema', 'Lazer e rolês'], ['ingresso', 'Lazer e rolês'], ['bar ', 'Lazer e rolês'],
   ['multiplex', 'Lazer e rolês'], ['cinemark', 'Lazer e rolês'], ['kinoplex', 'Lazer e rolês'],
-  ['aliansce', 'Transporte'], ['conibase', 'Compras'], ['deposito', 'Compras'], ['leroy', 'Compras'],
+  ['aliansce', 'Estacionamento e pedágio'], ['conibase', 'Compras'], ['deposito', 'Compras'], ['leroy', 'Compras'],
 ];
 
 /* ================= Instalação e gatilho ================= */
@@ -185,6 +188,7 @@ function lerConfigAuto_() {
   cfg.desde = cfg['Ler e-mails desde'] instanceof Date ? cfg['Ler e-mails desde'] : new Date();
   cfg.nome = normalizar_(cfg['Meu nome nos extratos'] || DONO_PADRAO);
   cfg.pagadoresAmiga = String(cfg['Quem paga pela amiga'] || '').split(';').map(normalizar_).filter(Boolean);
+  cfg.nomesMae = String(cfg['Quem manda o repasse da mãe'] || '').split(';').map(normalizar_).filter(Boolean);
   return cfg;
 }
 
@@ -258,7 +262,14 @@ function novoAuto_(cfg, ctx, novos, d) {
   if (!valor) return null;
   // Pix de quem paga a parcela da amiga: é dinheiro dela voltando, não receita
   if (d.tipo === 'Receita' && (cfg.pagadoresAmiga || []).some(x => normalizar_(d.descricao + ' ' + d.obs).indexOf(x) >= 0)) {
-    d.tipo = 'Reembolso de terceiro'; d.dono = 'Amiga PicPay'; d.categoria = 'Outros'; d.descricao = 'Amiga PicPay: pagamento';
+    d.tipo = 'Reembolso de terceiro'; d.dono = 'Amiga PicPay'; d.categoria = 'Repasse de terceiros'; d.descricao = 'Amiga PicPay: pagamento';
+  }
+  // Pix da mãe (repasse das contas dela) e o que você devolve a ela quando manda a mais
+  const daMae = /conta$/.test(String(d.conta)) && (cfg.nomesMae || []).some(x => normalizar_(d.descricao + ' ' + d.obs).indexOf(x) >= 0);
+  if (daMae && d.tipo === 'Receita') {
+    d.tipo = 'Reembolso de terceiro'; d.dono = 'Mãe'; d.categoria = 'Repasse de terceiros'; d.descricao = 'Repasse da mãe';
+  } else if (daMae && d.tipo === 'Despesa') {
+    d.dono = 'Mãe'; d.categoria = 'Repasse de terceiros'; d.descricao = 'Devolução para a mãe';
   }
   // Cobrança real de uma conta fixa que o Beri já tinha lançado no cartão: troca a linha prevista pela real
   const fixaCartao = d.tipo === 'Despesa' && d.forma === 'Crédito' ? fixaNoCartaoParecida_(ctx, d, valor) : null;
@@ -311,14 +322,14 @@ function novoAuto_(cfg, ctx, novos, d) {
 }
 
 function categorizar_(cfg, ctx, desc, tipo) {
-  if (tipo === 'Transferência') return 'Outros';
+  if (tipo === 'Transferência') return 'Entre minhas contas';
   if (tipo === 'Receita') return 'Outras receitas';
   const aprendida = ctx.aprendidas[chaveDesc_(desc)];
   if (aprendida) return aprendida;
   const t = ' ' + normalizar_(desc) + ' ';
   // Palavras curtas (bar, tim, 99...) só valem como palavra inteira: "bar" não pega "barbearia".
   const r = cfg.regras.find(x => x[0] && t.indexOf(x[0].length <= 5 ? ' ' + x[0] + ' ' : x[0]) >= 0);
-  return r ? r[1] : 'Outros';
+  return r ? r[1] : 'Imprevistos';
 }
 
 /** Contas fixas "Pendente" (Status mensal) do mês passado, atual e próximo, com valor. */
@@ -482,9 +493,20 @@ function parseNubankCsv_(txt, cfg) {
       data.setDate(data.getDate() - 1);
       out.push({
         chave: 'NUC-E-' + hash_(e.r[0] + '|' + e.r[1] + '|' + e.v), data: data, valor: Math.abs(e.v),
-        descricao: limpar_(e.r[1]), tipo: 'Reembolso de terceiro', dono: DONO_ESTORNO, categoria: 'Outros',
+        descricao: limpar_(e.r[1]), tipo: 'Reembolso de terceiro', dono: DONO_ESTORNO, categoria: 'Compras',
         conta: 'Nubank cartão', forma: 'Crédito', origem: AUTO.ORIGEM_EXTRATO, parcela: 1, parcelas: 1,
         obs: 'Fatura Nubank: ' + e.r[1] + ' (crédito na fatura)',
+      });
+    });
+    // Desconto (ex.: "Desconto Antecipação" ao adiantar parcela): crédito seu na fatura
+    itens.filter(x => x.v < 0 && /desconto|credito de|cr[eé]dito na fatura|ajuste a credito/i.test(normalizar_(x.r[1])) && !/estorno|pagamento/i.test(x.r[1])).forEach(x => {
+      const data = parseData_(x.r[0]);
+      data.setDate(data.getDate() - 1);
+      out.push({
+        chave: 'NUC-D-' + hash_(x.r[0] + '|' + x.r[1] + '|' + x.v), data: data, valor: Math.abs(x.v),
+        descricao: limpar_(x.r[1]), tipo: 'Receita', dono: DONO_PADRAO, categoria: 'Outras receitas',
+        conta: 'Nubank cartão', forma: 'Crédito', origem: AUTO.ORIGEM_EXTRATO, parcela: 1, parcelas: 1,
+        obs: 'Fatura Nubank: ' + x.r[1] + ' (crédito na fatura)',
       });
     });
     const vistos = {};
@@ -836,7 +858,7 @@ function vincularEstornos_() {
   let n = 0;
   v.forEach((r, i) => {
     const linha = i + 2;
-    const receita = r[3] === 'Receita' && String(r[14]).indexOf('Estorno de') < 0 && String(r[14]).indexOf('não é estorno') < 0;
+    const receita = r[3] === 'Receita' && r[7] !== 'Crédito' && String(r[14]).indexOf('Estorno de') < 0 && String(r[14]).indexOf('não é estorno') < 0;
     const creditoCartao = r[3] === 'Reembolso de terceiro' && r[8] === DONO_ESTORNO && !/Estorno de .*\{/.test(String(r[14]));
     if (!r[0] || !(r[1] instanceof Date) || (!receita && !creditoCartao)) return;
     const val = Number(r[4]) || 0;

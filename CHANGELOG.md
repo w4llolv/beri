@@ -1,5 +1,16 @@
 # Versões
 
+## Apps Script 2.17.0 (23/12/2026)
+- **Reservas com regra e limite** (médias do mês): cada reserva tem um valor e, se quiser, uma regra do que entra (coluna H da aba Orçamento). O que bate com a regra conta até o valor reservado; o que passar ("excedente") e o que fugir da regra vão sozinhos para o valor livre (Itens gerais).
+- **Essencial = o que é planejado**: contas fixas, moradia, mercado e o que ficou dentro das reservas. O que vai para o valor livre é não essencial.
+- Médias do mês no Início: tocar abre as compras (na reserva e fora dela).
+- **Busca**: lupa na aba Fatura (procura em todas as faturas do cartão) e no Extrato, por nome, loja, detalhes ou valor.
+- "Onde você mais compra" mostra as 3 maiores lojas e o botão "Ver todas".
+- **Saiu no mês** mostra só o que saiu das contas: Pix, débito, boleto e uma linha por fatura paga no mês (toque para abrir a fatura). Compras no cartão de outra pessoa não entram.
+- **Categorias revisadas**: grupo Carro (Combustível, Estacionamento e pedágio, Manutenção, Lava-rápido, Documentos e seguro), somado na Análise e aberto por subcategoria; Transporte só para Uber, ônibus e cartão TOP; "Repasse de terceiros" para o dinheiro de outras pessoas; "Entre minhas contas" para transferências; "Outros" virou "Imprevistos".
+- Ao escolher categoria, as mais usadas ficam em cima e o resto em ordem alfabética.
+- Automação: desconto na fatura (ex.: antecipação de parcela) entra como crédito; Pix da mãe vira repasse e o Pix devolvido a ela vira "Devolução para a mãe".
+
 ## Apps Script 2.16.0 (21/12/2026)
 - A tela de abertura do app e a página de instalação mostram sempre a versão atual.
 - Fatura: cada parcela mostra "parcela 3/10 · total R$ X" (o valor grande continua sendo a parcela). Estornos aparecem como crédito na fatura.
