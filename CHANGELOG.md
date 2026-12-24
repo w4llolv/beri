@@ -1,5 +1,14 @@
 # Versões
 
+## Apps Script 2.18.0 (24/12/2026)
+- **Mês de cada gasto**: tudo o que é no crédito (à vista ou parcela) conta no mês da fatura em que está. A fatura paga no dia 5 é o gasto do mês anterior. Débito, Pix e boleto contam pela data. Estouro do valor livre não passa para o mês seguinte; só as parcelas que ainda correm ocupam os próximos meses.
+- Semanas do valor livre: compra no crédito feita antes do ciclo (mas que está na fatura do mês) entra na primeira semana; depois do ciclo, na última.
+- Valor livre também recebe: assinatura anual no mês da renovação (como uma compra) e o que você tirou do bolso para cobrir as contas de quem manda repasse.
+- Detalhe de cada gasto nas reservas, no valor livre e na Análise: data da compra, fatura em que foi paga, parcela e valor cheio da compra, e quanto ficou na reserva e quanto foi para o livre.
+- Divisão padrão nova: essenciais 50%, não essenciais 43,75%, investimento 6,25% (meta; na prática é o que sobrar).
+- Ajustes da versão: combustível deixa de ser reserva (sai do valor livre), conta fixa do cartão de ônibus desligada (também sai do livre), reserva de mercado no cartão, novos valores de reservas e do valor livre.
+- Automação reconhece mais um nome do salão como Cuidado pessoal.
+
 ## Apps Script 2.17.0 (23/12/2026)
 - **Reservas com regra e limite** (médias do mês): cada reserva tem um valor e, se quiser, uma regra do que entra (coluna H da aba Orçamento). O que bate com a regra conta até o valor reservado; o que passar ("excedente") e o que fugir da regra vão sozinhos para o valor livre (Itens gerais).
 - **Essencial = o que é planejado**: contas fixas, moradia, mercado e o que ficou dentro das reservas. O que vai para o valor livre é não essencial.

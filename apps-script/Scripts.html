@@ -12,6 +12,16 @@
   const MES_CURTO = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
   const EU = 'Wallace';
   const brl = v => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  /** Detalhe de um gasto (2.18.0): data da compra, fatura em que foi paga, parcela e valor cheio, e quanto ficou na reserva e no livre. */
+  const detGasto = (x, inicio) => {
+    const p = [];
+    if (x.compra && x.fatura) p.push('compra ' + x.compra, 'fatura ' + x.fatura); else if (x.compra) p.push(x.compra); else if (x.data) p.push(x.data);
+    if (x.parcela) p.push('parcela ' + x.parcela + (x.total ? ' de ' + brl(x.total) : ''));
+    if (x.naReserva > 0 && x.noLivre > 0) p.push(brl(x.naReserva) + ' na reserva + ' + brl(x.noLivre) + ' no livre');
+    else if (x.noLivre > 0 && !x.nota && x.naReserva !== undefined) p.push('a reserva já estava cheia: foi para o livre');
+    return p.concat(inicio || []).filter(Boolean).join(' · ');
+  };
+  const pctTxt = v => (Number(v) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + '%';
   const brlCurto = v => { const n = Number(v) || 0; return Math.abs(n) >= 10000 ? 'R$ ' + (n / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mil' : 'R$ ' + n.toLocaleString('pt-BR', { maximumFractionDigits: 0 }); };
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const LOJAS_CONHECIDAS = ['Shopee', 'Amazon', 'Mercado Livre', 'Magalu', 'AliExpress', 'Shein', 'Kalunga', 'Daiso', 'Americanas', 'Casas Bahia', 'Decathlon', 'Leroy Merlin', 'Temu', 'Kabum', 'Centauro', 'Renner', 'C&A', 'Riachuelo'];
@@ -471,7 +481,7 @@
     const x = ((st.dados.orcamento || {}).medias || [])[Number(i)];
     if (!x) return;
     const item = y => `<div class="item" data-lanc="${esc(y.id)}"><div class="ic t-berry">${ic(ICONE_CAT[y.categoria] || 'receipt')}</div>
-      <div class="corpo"><div class="t1">${esc(y.desc || y.categoria)}</div><div class="t2">${esc([y.data, y.categoria, y.conta, y.parcela ? 'parcela ' + y.parcela : ''].filter(Boolean).join(' · '))}</div></div>
+      <div class="corpo"><div class="t1">${esc(y.desc || y.categoria)}</div><div class="t2 det">${esc(detGasto(y, [y.conta]))}</div></div>
       <div class="dir"><div class="val num">${brl(y.valor)}</div></div></div>`;
     $('tLista').textContent = x.item;
     $('listaResumo').innerHTML = `Reservado <b class="num">${brl(x.valor)}</b> · gasto <b class="num">${brl(x.gasto)}</b>` +
@@ -514,14 +524,14 @@
     $('tLista').textContent = 'Valor livre';
     $('listaResumo').innerHTML = `Rolês (${esc(L.categorias.join(', '))}) contam na semana; o resto e as parcelas vão para Itens gerais. Toque numa seção para abrir e num gasto para mudar.`;
     const itemL = x => `<div class="item" data-lanc="${esc(x.id)}"><div class="ic t-berry">${ic(ICONE_CAT[x.categoria] || 'receipt')}</div>
-          <div class="corpo"><div class="t1">${esc(x.desc || x.categoria)}</div><div class="t2">${esc([x.data, x.categoria, x.parcela ? 'parcela ' + x.parcela : ''].filter(Boolean).join(' · '))}</div></div>
+          <div class="corpo"><div class="t1">${esc(x.desc || x.categoria)}</div><div class="t2 det">${esc(x.ajuda ? 'contas da mãe que o repasse não cobriu' : detGasto(x, [x.categoria]))}</div></div>
           <div class="dir"><div class="val num">${brl(x.valor)}</div></div></div>`;
     const vaz = '<div class="item"><div class="corpo t2">Nada ainda.</div></div>';
     const secao = (chave, titulo, sub, valor, over, itens) => `<details class="dobra" data-sec="${chave}"${String(abrirSem) === String(chave) ? ' open' : ''}>
       <summary><div class="corpo"><div class="t1">${titulo}</div><div class="t2">${sub}</div></div>
         <div class="dir"><div class="val num ${over ? 'neg' : ''}">${valor}</div><div class="t2">${itens.length} ${itens.length === 1 ? 'gasto' : 'gastos'}</div></div>${ic('chevron-right', 'sm seta')}</summary>
       ${itens.map(itemL).join('') || vaz}</details>`;
-    const naSemana = s => L.itens.filter(x => { const [d, m] = x.data.split('/').map(Number), [d1, m1] = s.de.split('/').map(Number), [d2, m2] = s.ate.split('/').map(Number);
+    const naSemana = s => L.itens.filter(x => { if (x.sem) return x.sem === s.n; const [d, m] = x.data.split('/').map(Number), [d1, m1] = s.de.split('/').map(Number), [d2, m2] = s.ate.split('/').map(Number);
       const k = m * 100 + d, a = m1 * 100 + d1, b = m2 * 100 + d2; return a <= b ? k >= a && k <= b : (k >= a || k <= b); });
     $('listaItens').innerHTML = secao('gerais', 'Itens gerais e parcelas', 'tudo o que não é rolê', brl(L.gerais), false, L.itensGerais || []) +
       L.semanas.map(s => secao(s.n, `Semana ${s.n}${s.atual ? ' · agora' : ''}`, `${esc(s.de)} a ${esc(s.ate)} · cota <span class="num">${brl(s.cota)}</span>`,
@@ -538,7 +548,7 @@
     it.forEach(x => { const c = x.categoria || 'Sem categoria'; (porCat[c] = porCat[c] || []).push(x); });
     $('listaItens').innerHTML = Object.entries(porCat).map(([c, xs]) => [c, xs, xs.reduce((s, x) => s + x.valor, 0)]).sort((a, b) => b[2] - a[2])
       .map(([c, xs, sub]) => `<div class="dia">${esc(c)} · <span class="num">${brl(sub)}</span></div>` + xs.sort((a, b) => b.valor - a.valor).map(x => `<div class="item" data-lanc="${esc(x.id)}"><div class="ic t-berry">${ic(ICONE_CAT[x.categoria] || 'receipt')}</div>
-        <div class="corpo"><div class="t1">${esc(x.desc || x.categoria)}</div><div class="t2">${esc([x.data, x.conta, x.nota || ''].filter(Boolean).join(' · '))}</div></div>
+        <div class="corpo"><div class="t1">${esc(x.desc || x.categoria)}</div><div class="t2 det">${esc(detGasto(x, [x.conta]) + (x.nota ? ' · ' + x.nota : ''))}</div></div>
         <div class="dir"><div class="val num">${brl(x.valor)}</div></div></div>`).join('')).join('') || vazio('list', 'Nada neste mês.');
     abrir('sheetLista');
   }
@@ -688,13 +698,13 @@
         Object.entries(por).map(([c, xs]) => [c, xs.reduce((s2, x) => s2 + x.valor, 0)]).sort((a, b) => b[1] - a[1]).map(([c, v]) => `${esc(c)} <span class="num">${brlCurto(v)}</span>`).join(' · ');
       $('listaItens').innerHTML = Object.entries(por).map(([c, xs]) => [c, xs, xs.reduce((s2, x) => s2 + x.valor, 0)]).sort((a, b) => b[2] - a[2])
         .map(([c, xs, sub]) => `<div class="dia">${esc(c)} · <span class="num">${brl(sub)}</span></div>` + xs.sort((a, b) => b.valor - a.valor).map(x => `<div class="item" data-lanc="${esc(x.id)}"><div class="ic t-berry">${ic(ICONE_CAT[x.categoria] || 'car')}</div>
-          <div class="corpo"><div class="t1">${esc(x.desc || x.categoria)}</div><div class="t2">${esc([x.data, x.conta, x.parcela ? 'parcela ' + x.parcela : '', x.nota || ''].filter(Boolean).join(' · '))}</div></div>
+          <div class="corpo"><div class="t1">${esc(x.desc || x.categoria)}</div><div class="t2 det">${esc(detGasto(x, [x.conta]) + (x.nota ? ' · ' + x.nota : ''))}</div></div>
           <div class="dir"><div class="val num">${brl(x.valor)}</div></div></div>`).join('')).join('') || vazio('car', 'Nada de carro neste mês.');
       return abrir('sheetLista');
     }
     $('listaResumo').innerHTML = `${it.length} lançamento(s) · total <b class="num">${brl(total)}</b> · toque para corrigir a categoria`;
     $('listaItens').innerHTML = it.map(x => `<div class="item" data-lanc="${esc(x.id)}"><div class="ic t-berry">${ic(ICONE_CAT[x.categoria] || 'receipt')}</div>
-      <div class="corpo"><div class="t1">${esc(x.desc || x.categoria)}</div><div class="t2">${esc([x.data, x.conta, x.loja, x.parcela ? 'parcela ' + x.parcela : ''].filter(Boolean).join(' · '))}</div></div>
+      <div class="corpo"><div class="t1">${esc(x.desc || x.categoria)}</div><div class="t2 det">${esc(detGasto(x, [x.conta, x.loja]))}</div></div>
       <div class="dir"><div class="val num">${brl(x.valor)}</div></div></div>`).join('') || vazio('list', 'Nada neste mês.');
     if (cat === 'Compras') renderLojasNaLista(it);
     abrir('sheetLista');
@@ -840,14 +850,14 @@
   // Divisão 50/40/10 e categorias: SEUS GASTOS do mês (compras no dia da compra, inclusive no crédito; sem a fatura)
   function htmlDivisao(G, D, base, extra) {
     const NOMES = [['essenciais', 'Essenciais', 'house'], ['naoEssenciais', 'Não essenciais', 'sparkles'], ['investimentos', 'Investimentos', 'piggy-bank']];
-    return `<div class="mut" style="font-size:12.5px;margin-bottom:4px">Seus gastos comparados ao salário líquido${base ? ' (<span class="num">' + brl(base) + '</span>)' : ''}. Meta: ${Math.round((D.essenciais || 0) * 100)}/${Math.round((D.naoEssenciais || 0) * 100)}/${Math.round((D.investimentos || 0) * 100)}.${extra || ''}</div>` +
+    return `<div class="mut" style="font-size:12.5px;margin-bottom:4px">Seus gastos comparados ao salário líquido${base ? ' (<span class="num">' + brl(base) + '</span>)' : ''}. Meta: ${pctTxt((D.essenciais || 0) * 100)} / ${pctTxt((D.naoEssenciais || 0) * 100)} / ${pctTxt((D.investimentos || 0) * 100)}.${extra || ''}</div>` +
       NOMES.map(([k, nome, icone]) => {
         const v = G[k] || 0, pct = base ? v / base * 100 : 0, meta = (D[k] || 0) * 100;
         const ruim = k === 'investimentos' ? pct < meta : pct > meta;
         return `<div class="bar-row" data-acao="ver-grupo" data-grupo="${k}" data-nome="${nome}" style="cursor:pointer"><div class="top"><div class="ic t-berry" style="width:30px;height:30px;border-radius:10px;display:grid;place-items:center">${ic(icone, 'sm')}</div>
           <span class="nome">${nome}</span><b class="num">${brl(v)}</b>${ic('chevron-right', 'sm mut')}</div>
           <div class="barra" style="position:relative"><i data-w="${Math.min(100, Math.max(3, pct))}" ${ruim ? 'style="background:var(--red)"' : ''}></i></div>
-          <div class="mut" style="font-size:12.5px;margin-top:6px"><span class="num">${Math.round(pct)}%</span> do salário · meta <span class="num">${Math.round(meta)}%</span></div></div>`;
+          <div class="mut" style="font-size:12.5px;margin-top:6px"><span class="num">${Math.round(pct)}%</span> do salário · meta <span class="num">${pctTxt(meta)}</span>${k === 'investimentos' && base ? ' (<span class="num">' + brlCurto(base * meta / 100) + '</span>) · é o que sobrar, pode ser mais' : ''}</div></div>`;
       }).join('');
   }
   function htmlCategorias(porCat, total, clicavel) {

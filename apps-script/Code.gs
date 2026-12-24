@@ -4,7 +4,7 @@
  * (Extensões > Apps Script). Veja LEIA-ME.md para instalar.
  */
 
-const VERSAO = '2.17.0';
+const VERSAO = '2.18.0';
 // Planilha "Finanças - núcleo (2027)". Usada se o script não estiver dentro da planilha.
 const PLANILHA_ID = '1nklwec4y6T5zAqLTDXaH2NaBAvOel9sDr7cS9Qva_hU';
 
@@ -79,7 +79,7 @@ function onOpen() {
     .addItem('Gerar status do próximo mês', 'gerarStatusProximoMes')
     .addItem('Atualizar contas do mês (depois de editar Contas fixas)', 'atualizarContasDoMes')
     .addSeparator()
-    .addItem('Ajustes da versão 2.17.0 (rodar uma vez)', 'ajustesV250')
+    .addItem('Ajustes da versão 2.18.0 (rodar uma vez)', 'ajustesV250')
     .addSeparator()
     .addItem('Ligar automação (e-mails + Pit Stop)', 'instalarAutomacao')
     .addItem('Rodar automação agora', 'automacaoRodarAgora')
@@ -670,7 +670,9 @@ const CFG_ESSENCIAIS = 'Categorias essenciais';
 const CFG_INVEST = 'Categorias de investimento';
 const ORC_CAB = ['Item', 'Tipo', 'Categorias (separe com ;)', 'Valor por mês', 'Meses com outro valor (ex.: 11=3000;12=3000)', 'Ativo', 'Observação',
   'Só conta se tiver (palavras com ;, vazio = a categoria toda)'];
-const DIVISAO_PADRAO = { essenciais: 0.5, naoEssenciais: 0.4, investimentos: 0.1 };
+// Divisão padrão: essenciais 50%, não essenciais 43,75% (assinaturas, esportes e valor livre), investimento 6,25%
+// (é uma meta: na prática é o que sobrar, pode passar).
+const DIVISAO_PADRAO = { essenciais: 0.5, naoEssenciais: 0.4375, investimentos: 0.0625 };
 // Valor livre: categorias que contam na semana (rolês). O resto não planejado vai para "Itens gerais".
 const CATS_SEMANA_PADRAO = ['Lazer e rolês', 'Alimentação fora'];
 // Presentes e Compras vão sempre para "Itens gerais" (não entram nas semanas), em qualquer forma de pagamento.
@@ -763,7 +765,7 @@ function catsDasReservas_() {
 function textoLanc_(r) {
   return ' ' + normalizar_([r[2], r[COL_LOJA - 1], r[COL_DET - 1], r[14]].map(x => x instanceof Date ? '' : String(x || '')).join(' ')) + ' ';
 }
-function dataRef_(r) { const d = Number(r[10]) > 1 ? r[17] : r[1]; return d instanceof Date ? d.getTime() : 0; }
+function dataRef_(r) { const d = dataCompetencia_(r); return (d instanceof Date ? d.getTime() : 0) + (r[1] instanceof Date ? r[1].getTime() / 1e6 : 0); }
 /**
  * Reserva = valor separado para um gasto planejado (Primo Pobre). Para cada média da aba Orçamento:
  *  - entra na reserva o lançamento da categoria que bate com a regra (palavras da coluna H; vazio = a categoria toda)
@@ -811,8 +813,19 @@ function lerConfig_() {
 
 /* ---------------- Seus gastos do mês (pela data da compra, de salário a salário) ---------------- */
 
-// Compra à vista (débito, Pix ou crédito) conta no dia da compra; parcela conta no dia em que é paga;
-// pagar a fatura não conta (as compras já estão aqui). Fatura antiga sem detalhe conta no mês anterior ao pagamento.
+/**
+ * Mês de um gasto (2.18.0): tudo o que é no crédito (à vista ou parcela) pertence à fatura em que está, e a fatura
+ * paga no dia 5 de um mês é o gasto do mês anterior (ex.: fatura paga em 05/12 = gastos de novembro). Débito, Pix e
+ * boleto contam pela data. Devolve uma data dentro do ciclo de salário certo.
+ */
+function dataCompetencia_(r) {
+  if (r[7] === 'Crédito' && Number(r[15]) > 0 && r[17] instanceof Date) {
+    const p = r[17];
+    return new Date(p.getFullYear(), p.getMonth() - 1, Math.min(p.getDate(), 28), 12);
+  }
+  return r[1] instanceof Date ? r[1] : r[17];
+}
+// Pagar a fatura não conta (as compras já estão aqui). Fatura antiga sem detalhe conta no mês anterior ao pagamento.
 function gastosDoCiclo_(v, ciclo) {
   const iniDia = new Date(ciclo.ini.getFullYear(), ciclo.ini.getMonth(), ciclo.ini.getDate());
   const fimDia = new Date(ciclo.fim.getFullYear(), ciclo.fim.getMonth(), ciclo.fim.getDate(), 23, 59);
@@ -823,24 +836,28 @@ function gastosDoCiclo_(v, ciclo) {
       const d = r[17] instanceof Date ? r[17] : r[1];
       return d instanceof Date && noCiclo(new Date(d.getFullYear(), d.getMonth() - 1, Math.min(d.getDate(), 28), 12));
     }
-    return Number(r[10]) > 1 ? noCiclo(r[17]) : noCiclo(r[1]);
+    return noCiclo(dataCompetencia_(r));
   });
 }
-function resumoGastos_(lanc, base, itensOrc) {
+function resumoGastos_(lanc, base, itensOrc, totais) {
   const out = { total: 0, porCategoria: {}, grupos: { essenciais: 0, naoEssenciais: 0, investimentos: 0 }, itens: [], base: base };
   const res = reservasDoCiclo_(itensOrc || [], lanc);
   lanc.forEach(r => {
     const val = Number(r[4]) || 0, cat = r[5] || 'Sem categoria';
     out.total += val;
     out.porCategoria[cat] = (out.porCategoria[cat] || 0) + val;
+    const credito = r[7] === 'Crédito' && r[17] instanceof Date && Number(r[15]) > 0;
     const base_ = { id: r[0], data: fmt_(r[1] instanceof Date ? r[1] : r[17], 'dd/MM'), desc: r[2], valor: val, categoria: r[5], conta: r[6],
-      loja: r[COL_LOJA - 1] || '', parcela: Number(r[10]) > 1 ? r[9] + '/' + r[10] : '' };
+      loja: r[COL_LOJA - 1] || '', parcela: Number(r[10]) > 1 ? r[9] + '/' + r[10] : '',
+      compra: r[1] instanceof Date ? fmt_(r[1], 'dd/MM/yy') : '', fatura: credito ? fmt_(r[17], 'dd/MM') : '', cheio: val,
+      total: Number(r[10]) > 1 && r[11] && totais ? Math.round((totais[r[11] + '|' + r[8]] || 0) * 100) / 100 : 0 };
     const p = res.porId[String(r[0])];
     if (p) {
       // reserva: o que cabe no valor reservado é essencial; o excedente e o que fugiu da regra não
       out.grupos.essenciais += p.dentro; out.grupos.naoEssenciais += p.fora;
-      if (p.dentro > 0) out.itens.push(Object.assign({}, base_, { valor: p.dentro, grupo: 'essenciais', reserva: p.item }));
-      if (p.fora > 0) out.itens.push(Object.assign({}, base_, { valor: p.fora, grupo: 'naoEssenciais', reserva: p.item,
+      const partes = { naReserva: p.dentro, noLivre: p.fora, reserva: p.item };
+      if (p.dentro > 0) out.itens.push(Object.assign({}, base_, partes, { valor: p.dentro, grupo: 'essenciais' }));
+      if (p.fora > 0) out.itens.push(Object.assign({}, base_, partes, { valor: p.fora, grupo: 'naoEssenciais',
         nota: p.foraDaRegra ? 'fora da reserva de ' + p.item : 'passou da reserva de ' + p.item }));
       return;
     }
@@ -859,7 +876,7 @@ function getGastosMes(ano, mes) {
   const ciclo = cicloDoMes_(ano, mes, v);
   const cfg = lerConfig_();
   const base = Number(cfg['Salário líquido']) || 0;
-  const out = resumoGastos_(gastosDoCiclo_(v, ciclo), base, lerOrcamento_(mes));
+  const out = resumoGastos_(gastosDoCiclo_(v, ciclo), base, lerOrcamento_(mes), totaisDasCompras_(v));
   out.ciclo = { ini: fmt_(ciclo.ini, 'dd/MM'), fim: fmt_(ciclo.fim, 'dd/MM') };
   out.itens.sort((a, b) => b.valor - a.valor);
   return out;
@@ -911,16 +928,26 @@ function getOrcamento(ano, mes) {
   const iniDia = new Date(ciclo.ini.getFullYear(), ciclo.ini.getMonth(), ciclo.ini.getDate());
   const fimDia = new Date(ciclo.fim.getFullYear(), ciclo.fim.getMonth(), ciclo.fim.getDate(), 23, 59);
   const noCiclo = d => d instanceof Date && d >= iniDia && d <= fimDia;
-  // Compra à vista conta pela data da compra; parcela conta pela data em que é paga (fatura).
+  // Crédito conta no mês da fatura (paga no mês seguinte); débito, Pix e boleto pela data. Ver dataCompetencia_.
   const parcelada = r => Number(r[10]) > 1;
-  const doCiclo = v.filter(r => r[0] && r[3] === 'Despesa' && r[8] === DONO_PADRAO
-    && (parcelada(r) ? noCiclo(r[17]) : noCiclo(r[1])));
+  const doCiclo = v.filter(r => r[0] && r[3] === 'Despesa' && r[8] === DONO_PADRAO && noCiclo(dataCompetencia_(r)));
+  const totais = totaisDasCompras_(v);
+  const r2 = x => Math.round(x * 100) / 100;
+  // Dados de cada gasto para a tela: valor cheio da compra, parcela, data da compra e fatura em que foi paga
+  const info = r => {
+    const credito = r[7] === 'Crédito' && r[17] instanceof Date && Number(r[15]) > 0;
+    return { id: r[0], data: fmt_(r[1] instanceof Date ? r[1] : r[17], 'dd/MM'), compra: r[1] instanceof Date ? fmt_(r[1], 'dd/MM/yy') : '',
+      fatura: credito ? fmt_(r[17], 'dd/MM') : '', desc: r[2], valor: Number(r[4]) || 0, categoria: r[5], conta: r[6],
+      parcela: parcelada(r) ? r[9] + '/' + r[10] : '', total: parcelada(r) && r[11] ? r2(totais[r[11] + '|' + r[8]] || 0) : 0 };
+  };
   const out = { ciclo: { ini: fmt_(ciclo.ini, 'dd/MM'), fim: fmt_(ciclo.fim, 'dd/MM') }, medias: [], livre: null };
 
   // Reservas: o que bate com a regra conta até o valor reservado; o resto vai para o valor livre
   const res = reservasDoCiclo_(itens, doCiclo);
-  const linhaM = r => ({ id: r[0], data: fmt_(parcelada(r) ? r[17] : r[1], 'dd/MM'), desc: r[2], valor: Number(r[4]) || 0,
-    categoria: r[5], conta: r[6], parcela: parcelada(r) ? r[9] + '/' + r[10] : '' });
+  const linhaM = r => {
+    const p = res.porId[String(r[0])] || {};
+    return Object.assign(info(r), p.foraDaRegra || !p.item ? {} : { naReserva: p.dentro || 0, noLivre: p.fora || 0 });
+  };
   res.medias.forEach(m => {
     out.medias.push({ item: m.it.item, categoria: m.it.categorias[0] || '', categorias: m.it.categorias, valor: m.it.valor,
       gasto: m.gasto, excedente: m.excedente, vezes: m.dentro.length, regra: m.it.palavras || [],
@@ -932,11 +959,16 @@ function getOrcamento(ano, mes) {
   if (!it) return out;
   // Valor livre = tudo o que não foi planejado: fora contas fixas/assinaturas, médias, investimentos e faturas.
   const idsFixas = idsContasFixas_();
+  // Assinatura anual (ex.: Amazon Prime) é praticamente uma compra: entra no valor livre do mês da renovação
+  let anuais = [];
+  try { anuais = lerFixas_().filter(f => f.anual && f.tipo === 'Assinatura').map(f => f.nome); } catch (e) { anuais = []; }
+  const ehAnual = r => r[5] === 'Assinaturas' && anuais.some(n => nomeBate_(n, String(r[2]) + ' ' + String(r[14] || '')));
   const catSemana = (it.categorias.length ? it.categorias : CATS_SEMANA_PADRAO).filter(c => CATS_SEMPRE_GERAIS.indexOf(c) < 0);
   const lado = r => {
     const marca = String(r[COL_LIVRE - 1] || '');
     if (marca === 'Fora do livre') return null;
     if (marca === 'Semana' || marca === 'Itens gerais') return marca;
+    if (ehAnual(r)) return 'Itens gerais';
     if (idsFixas.has(String(r[0])) || r[12] === 'Script contas fixas') return null;
     const p = res.porId[String(r[0])];
     if (p && !p.foraDaRegra) return null;              // dentro da reserva (o excedente entra abaixo, à parte)
@@ -945,17 +977,28 @@ function getOrcamento(ano, mes) {
     if (parcelada(r) || CATS_SEMPRE_GERAIS.indexOf(r[5]) >= 0) return 'Itens gerais';
     return catSemana.indexOf(r[5]) >= 0 ? 'Semana' : 'Itens gerais';
   };
-  const linha = r => ({ id: r[0], data: fmt_(parcelada(r) ? r[17] : r[1], 'dd/MM'), desc: r[2], valor: Number(r[4]) || 0,
-    categoria: r[5], parcela: parcelada(r) ? r[9] + '/' + r[10] : '' });
+  // Semana de um gasto: pela data da compra; compra no crédito feita antes do ciclo (ex.: 28/11 na fatura de dezembro)
+  // fica na primeira semana, e depois do ciclo, na última.
+  const diaSem = r => { const d = r[1] instanceof Date ? r[1] : dataCompetencia_(r); return d < iniDia ? iniDia : d > fimDia ? new Date(fimDia) : d; };
   const sem = [], ger = [];
   doCiclo.forEach(r => { const l = lado(r); if (l === 'Semana') sem.push(r); else if (l === 'Itens gerais') ger.push(r); });
   // Excedente das reservas (ex.: combustível passou de 400): a diferença entra nos Itens gerais
   res.medias.forEach(m => {
     if (!(m.excedente > 0.004) || !m.ultimo) return;
     const x = m.ultimo.slice();
-    x[4] = m.excedente; x[2] = 'Excedente: ' + m.it.item + ' (passou do reservado)'; x[10] = 1;
+    x[4] = m.excedente; x[2] = 'Excedente: ' + m.it.item + ' (passou do reservado)'; x[10] = 1; x[11] = '';
     ger.push(x);
   });
+  // O que o repasse da mãe não cobriu (você pagou do seu bolso) também sai do valor livre
+  try {
+    const ajuda = ajudaRepasse_(getResumo(ano, mes));
+    if (ajuda > 0.004) {
+      const x = Array(COL_DET).fill('');
+      x[0] = 'AJUDA-MAE'; x[1] = new Date(fimDia); x[2] = 'Ajuda à mãe (o repasse não cobriu as contas dela)'; x[3] = 'Despesa';
+      x[4] = ajuda; x[5] = CAT_AJUDA_MAE; x[10] = 1;
+      ger.push(x);
+    }
+  } catch (e) { /* sem repasse */ }
   const soma = a => Math.round(a.reduce((s, r) => s + (Number(r[4]) || 0), 0) * 100) / 100;
   const totGer = soma(ger), totSem = soma(sem);
   const paraSemanas = Math.max(0, it.valor - totGer);   // o que sobra depois dos itens gerais vai para as semanas
@@ -966,14 +1009,19 @@ function getOrcamento(ano, mes) {
     return {
       n: i + 1, de: fmt_(s.ini, 'dd/MM'), ate: fmt_(s.fim, 'dd/MM'),
       cota: Math.round(paraSemanas * s.dias / ciclo.dias * 100) / 100,
-      gasto: soma(sem.filter(r => r[1] >= a && r[1] <= b)), atual: hoje >= a && hoje <= b, passou: hoje > b,
+      gasto: soma(sem.filter(r => { const d = diaSem(r); return d >= a && d <= b; })), atual: hoje >= a && hoje <= b, passou: hoje > b,
     };
   });
   out.livre = {
     item: it.item, valor: it.valor, gasto: Math.round((totSem + totGer) * 100) / 100, categorias: catSemana,
     semanas: semanas, gerais: totGer, roles: totSem,
-    itens: sem.map(linha).sort((a, b) => b.valor - a.valor),
-    itensGerais: ger.map(linha).sort((a, b) => b.valor - a.valor),
+    itens: sem.map(r => {
+      const d = diaSem(r);
+      const n = ciclo.semanas.findIndex(w => d >= new Date(w.ini.getFullYear(), w.ini.getMonth(), w.ini.getDate()) &&
+        d <= new Date(w.fim.getFullYear(), w.fim.getMonth(), w.fim.getDate(), 23, 59)) + 1;
+      return Object.assign(info(r), { sem: n });
+    }).sort((a, b) => b.valor - a.valor),
+    itensGerais: ger.map(r => Object.assign(info(r), r[0] === 'AJUDA-MAE' ? { id: '', data: '', ajuda: true } : {})).sort((a, b) => b.valor - a.valor),
   };
   return out;
 }

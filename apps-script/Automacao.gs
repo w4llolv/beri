@@ -50,7 +50,7 @@ const AUTO_REGRAS_PADRAO = [
   ['jmrc', 'Almoço trabalho'], ['july', 'Almoço trabalho'], ['verona', 'Combustível'],
   ['mercadocar', 'Manutenção carro'], ['mercado car', 'Manutenção carro'], ['funilaria', 'Manutenção carro'],
   ['autocenter', 'Manutenção carro'], ['lava rapido', 'Lava-rápido'], ['wash', 'Lava-rápido'], ['lava jato', 'Lava-rápido'],
-  ['juniya', 'Cuidado pessoal'], ['junya', 'Cuidado pessoal'], ['lente de contato', 'Saúde'], ['lentes', 'Saúde'],
+  ['juniya', 'Cuidado pessoal'], ['junya', 'Cuidado pessoal'], ['shincheon', 'Cuidado pessoal'], ['lente de contato', 'Saúde'], ['lentes', 'Saúde'],
   ['shellbox', 'Combustível'], ['eventim', 'Lazer e rolês'], ['sympla', 'Lazer e rolês'], ['decolar', 'Lazer e rolês'],
   ['hirota', 'Mercado'], ['amazonprime', 'Compras'], ['ultragaz', 'Contas de casa'], ['liquigas', 'Contas de casa'],
   ['autopass', 'Transporte'], ['bilhete unico', 'Transporte'], ['magalupay', 'Compras'],
