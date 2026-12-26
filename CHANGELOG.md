@@ -1,5 +1,9 @@
 # Versões
 
+## Automação (26/12/2026)
+- O Beri passa a ler também os e-mails com o assunto do app **Notifica Compras** ("Notifica Compras - Notificação" ou "Notifica Compras - Nova movimentação"). Os assuntos antigos continuam valendo, e nenhum e-mail entra duas vezes.
+- Só mudou o arquivo Automacao.gs. Basta trocar o conteúdo dele no Apps Script e salvar; não precisa publicar uma nova versão.
+
 ## Apps Script 2.18.0 (24/12/2026)
 - **Mês de cada gasto**: tudo o que é no crédito (à vista ou parcela) conta no mês da fatura em que está. A fatura paga no dia 5 é o gasto do mês anterior. Débito, Pix e boleto contam pela data. Estouro do valor livre não passa para o mês seguinte; só as parcelas que ainda correm ocupam os próximos meses.
 - Semanas do valor livre: compra no crédito feita antes do ciclo (mas que está na fatura do mês) entra na primeira semana; depois do ciclo, na última.

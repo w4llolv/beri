@@ -4,8 +4,9 @@
  * Lê e-mails e cria lançamentos sozinho, marcados para revisão:
  *   1. Shell Box: "Pagamento feito com sucesso" (abastecimento). Também vai para o Pit Stop.
  *   2. Nubank: extrato da conta (CSV anexo) e fatura do cartão (CSV anexo), quando você pede pelo app.
- *   3. Notificações do celular: e-mails com "[Berry]", "[Beri]" ou "Beri Finanças | Notificação" no assunto, enviados por um app de
- *      automação do Android (MacroDroid) a cada notificação de compra/Pix dos bancos.
+ *   3. Notificações do celular: e-mails enviados pelo app Notifica Compras a cada notificação de compra/Pix dos
+ *      bancos, com "Notifica Compras - Notificação" ou "- Nova movimentação" no assunto. Os assuntos antigos ("[Berry]", "[Beri]" e
+ *      "Beri Finanças | Notificação") continuam valendo.
  * E manda para o Pit Stop os gastos de Combustível, Manutenção carro e pedágio lançados no Beri.
  *
  * Regras:
@@ -553,11 +554,13 @@ function classificarNubankConta_(desc, valor, cfg) {
   return { descricao: (forma === 'Pix' ? 'Pix - ' : '') + (quem || limpar_(partes[0])), tipo: 'Despesa', forma: forma };
 }
 
-/* ================= 3. Notificações do celular ([Berry] ou [Beri]) ================= */
+/* ================= 3. Notificações do celular (app Notifica Compras) ================= */
 
 function lerNotificacoes_(cfg, ctx, novos) {
-  const q = '{subject:"[Berry]" subject:"[Beri]" subject:"Beri Finanças | Notificação"} after:' + seg_(cfg.desde);
+  // O e-mail de teste do app ("Teste Notifica Compras") não casa com nenhum destes assuntos; o filtro abaixo é uma segunda trava.
+  const q = '{subject:"Notifica Compras - Notificação" subject:"Notifica Compras - Nova movimentação" subject:"[Berry]" subject:"[Beri]" subject:"Beri Finanças | Notificação"} after:' + seg_(cfg.desde);
   buscarMensagens_(q).forEach(m => {
+    if (/^\s*teste\b/i.test(m.getSubject() || '')) return;
     const d = parseNotificacao_(textoDe_(m), m.getDate());
     if (!d) return;
     const base = 'NT-' + hash_(m.getId());
@@ -572,7 +575,7 @@ function lerNotificacoes_(cfg, ctx, novos) {
 }
 
 /**
- * Texto esperado (o MacroDroid monta): linhas "app: ...", "titulo: ...", "texto: ...".
+ * Texto esperado (o Notifica Compras monta): linhas "app: ...", "titulo: ...", "texto: ...".
  * Funciona também se vier só o texto da notificação.
  */
 function parseNotificacao_(t, quando) {
