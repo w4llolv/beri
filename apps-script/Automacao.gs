@@ -5,7 +5,7 @@
  *   1. Shell Box: "Pagamento feito com sucesso" (abastecimento). Também vai para o Pit Stop.
  *   2. Nubank: extrato da conta (CSV anexo) e fatura do cartão (CSV anexo), quando você pede pelo app.
  *   3. Notificações do celular: e-mails enviados pelo app Notifica Compras a cada notificação de compra/Pix dos
- *      bancos, com "Notifica Compras - Notificação" no assunto. Os assuntos antigos ("[Berry]", "[Beri]" e
+ *      bancos, com "Notifica Compras - Notificação" ou "- Nova movimentação" no assunto. Os assuntos antigos ("[Berry]", "[Beri]" e
  *      "Beri Finanças | Notificação") continuam valendo.
  * E manda para o Pit Stop os gastos de Combustível, Manutenção carro e pedágio lançados no Beri.
  *
@@ -558,7 +558,7 @@ function classificarNubankConta_(desc, valor, cfg) {
 
 function lerNotificacoes_(cfg, ctx, novos) {
   // O e-mail de teste do app ("Teste Notifica Compras") não casa com nenhum destes assuntos; o filtro abaixo é uma segunda trava.
-  const q = '{subject:"Notifica Compras - Notificação" subject:"[Berry]" subject:"[Beri]" subject:"Beri Finanças | Notificação"} after:' + seg_(cfg.desde);
+  const q = '{subject:"Notifica Compras - Notificação" subject:"Notifica Compras - Nova movimentação" subject:"[Berry]" subject:"[Beri]" subject:"Beri Finanças | Notificação"} after:' + seg_(cfg.desde);
   buscarMensagens_(q).forEach(m => {
     if (/^\s*teste\b/i.test(m.getSubject() || '')) return;
     const d = parseNotificacao_(textoDe_(m), m.getDate());

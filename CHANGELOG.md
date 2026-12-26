@@ -1,7 +1,7 @@
 # Versões
 
 ## Automação (26/12/2026)
-- O Beri passa a ler também os e-mails com o assunto **"Notifica Compras - Notificação"**, do app Notifica Compras. Os assuntos antigos continuam valendo, e nenhum e-mail entra duas vezes.
+- O Beri passa a ler também os e-mails com o assunto do app **Notifica Compras** ("Notifica Compras - Notificação" ou "Notifica Compras - Nova movimentação"). Os assuntos antigos continuam valendo, e nenhum e-mail entra duas vezes.
 - Só mudou o arquivo Automacao.gs. Basta trocar o conteúdo dele no Apps Script e salvar; não precisa publicar uma nova versão.
 
 ## Apps Script 2.18.0 (24/12/2026)
