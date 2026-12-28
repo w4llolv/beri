@@ -177,6 +177,7 @@
       <div class="card" id="cardCategorias"></div>
       <div id="blocoLojas" hidden>
         <div class="sec-tit"><h2>Onde você mais compra</h2><span class="chips mini-chips" id="lojasModo"><button type="button" class="chip" data-acao="lojas-modo" data-modo="mes">Este mês</button><button type="button" class="chip on" data-acao="lojas-modo" data-modo="ano">12 meses</button></span></div>
+        <div class="chips mini-chips ordem-lojas" id="lojasOrdem"><span class="mut">Ordenar por</span><button type="button" class="chip on" data-acao="lojas-ordem" data-ordem="valor">Valor</button><button type="button" class="chip" data-acao="lojas-ordem" data-ordem="vezes">Quantidade</button></div>
         <div class="card lista" id="cardLojas"></div>
       </div>
       <div class="sec-tit"><h2>Parcelas e compromissos futuros</h2></div>
@@ -334,10 +335,11 @@
     <header><h3 id="tSobre">Sobre</h3><button type="button" class="fechar" data-fechar aria-label="Fechar"><svg class="i"><use href="#i-x"/></svg></button></header>
     <div class="sobre">
       <svg class="logo" viewBox="0 0 512 512" aria-hidden="true"><use href="#logo-berry"/></svg>
-      <b>Beri Finanças</b>
-      <div class="mut">Versão <?= versao ?></div>
-      <p class="mut">Seu app de finanças: lançamentos, faturas, contas do mês e análise. Os dados ficam na sua planilha do Google, e o app roda no Google Apps Script.</p>
-      <p class="creditos">Criado por <b>Wallace Oliveira</b> · Desenvolvido com Claude, da Anthropic</p>
+      <h3 class="sobre-nome">Beri Finanças</h3>
+      <div class="sobre-versao">versão <?= versao ?></div>
+      <p>Seu app pessoal de finanças: lançamentos, faturas dos cartões, contas do mês, valor livre e análise do mês e do ano.</p>
+      <p class="sobre-autor">Criado por <b>Wallace Oliveira</b><br>Desenvolvido pelo Claude (Anthropic)</p>
+      <p class="sobre-priv">Seus dados ficam na sua planilha do Google Drive. O app roda no Google Apps Script com a sua conta Google.</p>
     </div>
   </section>
 

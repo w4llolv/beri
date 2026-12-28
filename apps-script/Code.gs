@@ -4,7 +4,7 @@
  * (Extensões > Apps Script). Veja LEIA-ME.md para instalar.
  */
 
-const VERSAO = '2.18.0';
+const VERSAO = '2.19.0';
 // Planilha "Finanças - núcleo (2027)". Usada se o script não estiver dentro da planilha.
 const PLANILHA_ID = '1nklwec4y6T5zAqLTDXaH2NaBAvOel9sDr7cS9Qva_hU';
 
@@ -79,7 +79,7 @@ function onOpen() {
     .addItem('Gerar status do próximo mês', 'gerarStatusProximoMes')
     .addItem('Atualizar contas do mês (depois de editar Contas fixas)', 'atualizarContasDoMes')
     .addSeparator()
-    .addItem('Ajustes da versão 2.18.0 (rodar uma vez)', 'ajustesV250')
+    .addItem('Ajustes da versão 2.19.0 (rodar uma vez)', 'ajustesV250')
     .addSeparator()
     .addItem('Ligar automação (e-mails + Pit Stop)', 'instalarAutomacao')
     .addItem('Rodar automação agora', 'automacaoRodarAgora')
@@ -1167,6 +1167,17 @@ function getResumo(ano, mes) {
     porMesFuturo: {}, ultimos: [], repasse: {}, itens: { entradas: [], gastos: [], saidas: [] },
     grupos: { essenciais: 0, naoEssenciais: 0, investimentos: 0 }, divisao: DIVISAO_PADRAO,
     receberMes: {}, pagamentosFatura: 0, futuroCartao: {}, voceDeve: {}, saiu: 0,
+    pessoas: {},   // 2.19.0: compras que formam o "te deve" e o "você deve" de cada pessoa
+  };
+  // Detalhe por pessoa: compras agrupadas (parcelas juntas), quanto já venceu e quanto falta vir
+  const pes = {};
+  const anotar = (quem, lado, r, val, pag) => {
+    const p = pes[quem] = pes[quem] || { teDeve: {}, voceDeve: {}, recebido: 0, recebidos: [] };
+    const k = String(r[11] || r[0]) + '|' + r[6];
+    const c = p[lado][k] = p[lado][k] || { id: String(r[0]), desc: String(r[2] || ''), compra: r[1] instanceof Date ? fmt_(r[1], 'dd/MM/yy') : '',
+      conta: String(r[6] || ''), n: Number(r[10]) || 1, total: 0, falta: 0, vencidas: 0, parcela: 0 };
+    c.total += val; c.parcela = val;
+    if (pag > hoje) c.falta += val; else c.vencidas++;
   };
   const porFatura = {};   // "Saiu": as compras no cartão saem das contas de uma vez, na fatura
   if (ult < 2) return out;
@@ -1192,6 +1203,13 @@ function getResumo(ano, mes) {
           (x.abatidos = x.abatidos || []).push({ id: id, data: fmt_(pag, 'dd/MM'), desc: desc, valor: val, parcela: Number(r[10]) > 1 ? r[9] + '/' + r[10] : '' });
         }
       } else out.voceDeve[dona] = (out.voceDeve[dona] || 0) + val;
+      anotar(dona, 'voceDeve', r, val, pag);
+    }
+    if (!meu && !repasse && tipo === 'Despesa') anotar(dono, 'teDeve', r, val, pag);
+    if (!meu && !repasse && tipo === 'Reembolso de terceiro') {
+      const p = pes[dono] = pes[dono] || { teDeve: {}, voceDeve: {}, recebido: 0, recebidos: [] };
+      p.recebido += val;
+      p.recebidos.push({ id: id, data: fmt_(pag, 'dd/MM/yy'), desc: desc, valor: val, t: pag.getTime() });
     }
     if (repasse && pag.getFullYear() === ano && pag.getMonth() === mes - 1) {
       const x = out.repasse[dono] = out.repasse[dono] || { recebido: 0, bruto: 0, devolvido: 0, pago: 0, contas: [], abatido: 0, abatidos: [] };
@@ -1257,6 +1275,19 @@ function getResumo(ano, mes) {
       valor: val, categoria: 'Fatura do cartão', conta: c, grupo: '', loja: '', dono: '' });
   });
   out.saiu = Math.round(out.saiu * 100) / 100;
+  const r2 = x => Math.round(x * 100) / 100;
+  Object.keys(pes).forEach(quem => {
+    const p = pes[quem];
+    const lista = o => Object.values(o).map(c => Object.assign(c, { total: r2(c.total), falta: r2(c.falta), parcela: c.n > 1 ? r2(c.parcela) : 0 }))
+      .sort((a, b) => b.falta - a.falta || b.total - a.total);
+    const teDeve = lista(p.teDeve), voceDeve = lista(p.voceDeve);
+    out.pessoas[quem] = {
+      teDeve: teDeve, comprado: r2(teDeve.reduce((s2, c) => s2 + c.total, 0)), recebido: r2(p.recebido),
+      recebidos: p.recebidos.sort((a, b) => b.t - a.t).slice(0, 24),
+      voceDeve: voceDeve, voceDeveTotal: r2(voceDeve.reduce((s2, c) => s2 + c.total, 0)), voceDeveFalta: r2(voceDeve.reduce((s2, c) => s2 + c.falta, 0)),
+      repasse: DONOS_REPASSE.indexOf(quem) >= 0,
+    };
+  });
   out.ultimos = v.filter(r => r[0]).slice(-15).reverse().map(r => ({
     data: r[1] instanceof Date ? fmt_(r[1], 'dd/MM') : '',
     desc: r[2], valor: Number(r[4]) || 0, tipo: r[3], conta: r[6], dono: r[8],
@@ -1498,8 +1529,9 @@ function getLojas(ano, mes) {
     if (doAno.length) out.ranking.push({ loja: loja, total: r2(doAno.reduce((s2, c) => s2 + c.total, 0)), vezes: doAno.length });
     if (doMes.length) out.rankingMes.push({ loja: loja, total: r2(doMes.reduce((s2, c) => s2 + c.noMes, 0)), vezes: doMes.length });
   });
-  out.ranking.sort((x, y) => y.total - x.total); out.ranking = out.ranking.slice(0, 30);
-  out.rankingMes.sort((x, y) => y.total - x.total); out.rankingMes = out.rankingMes.slice(0, 30);
+  // Todas as lojas: o app ordena por valor ou por quantidade de compras (2.19.0)
+  out.ranking.sort((x, y) => y.total - x.total || y.vezes - x.vezes);
+  out.rankingMes.sort((x, y) => y.total - x.total || y.vezes - x.vezes);
   return out;
 }
 

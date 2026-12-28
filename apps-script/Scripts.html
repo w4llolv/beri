@@ -201,26 +201,33 @@
     $('dlLojas').innerHTML = (L.nomes || []).concat(LOJAS_CONHECIDAS.filter(x => (L.nomes || []).indexOf(x) < 0)).map(n => `<option value="${esc(n)}">`).join('');
     const modo = st.lojasModo || 'ano';
     document.querySelectorAll('#lojasModo .chip').forEach(b => b.classList.toggle('on', b.dataset.modo === modo));
-    const rk = (modo === 'mes' ? L.rankingMes : L.ranking) || [];
+    document.querySelectorAll('#lojasOrdem .chip').forEach(b => b.classList.toggle('on', b.dataset.ordem === (st.lojasOrdem || 'valor')));
+    const rk = rankLojas(modo);
     $('blocoLojas').hidden = !((L.ranking || []).length || (L.rankingMes || []).length);
-    $('cardLojas').innerHTML = rk.length ? rk.slice(0, 3).map(x => barraLoja(x, rk[0].total, modo)).join('') +
+    $('cardLojas').innerHTML = rk.length ? rk.slice(0, 3).map(x => barraLoja(x, rk[0], modo)).join('') +
         (rk.length > 3 ? `<button type="button" class="ver-todas" data-acao="ver-lojas">Ver todas as ${rk.length} lojas${ic('chevron-right', 'sm')}</button>` : '')
       : vazio('shopping-bag', modo === 'mes' ? 'Nenhuma compra com loja neste mês.' : 'Nenhuma compra com loja nos últimos 12 meses.');
     animarBarras($('cardLojas'));
   }
+  /** Lojas do período, por valor gasto ou por quantidade de compras (escolha no card). */
+  function rankLojas(modo) {
+    const L = st.dados.lojas || {}, rk = ((modo === 'mes' ? L.rankingMes : L.ranking) || []).slice();
+    return (st.lojasOrdem || 'valor') === 'vezes' ? rk.sort((a, b) => b.vezes - a.vezes || b.total - a.total) : rk.sort((a, b) => b.total - a.total || b.vezes - a.vezes);
+  }
   function barraLoja(x, max, modo) {
+    const porVezes = (st.lojasOrdem || 'valor') === 'vezes';
     return `<div class="bar-row" data-acao="ver-loja" data-loja="${esc(x.loja)}" style="padding:10px 16px;cursor:pointer"><div class="top">
         <div class="ic t-berry" style="width:30px;height:30px;border-radius:10px;display:grid;place-items:center">${ic('shopping-bag', 'sm')}</div>
-        <span class="nome">${esc(x.loja)}</span><b class="num">${brl(x.total)}</b>${ic('chevron-right', 'sm mut')}</div>
-        <div class="barra"><i data-w="${Math.max(3, x.total / (max || 1) * 100)}"></i></div>
-        <div class="mut" style="font-size:12.5px;margin-top:6px">${x.vezes} ${x.vezes === 1 ? 'compra' : 'compras'}${modo === 'mes' ? ' neste mês (parcelas pelo mês da fatura)' : ''}</div></div>`;
+        <span class="nome">${esc(x.loja)}</span><b class="${porVezes ? '' : 'num'}">${porVezes ? x.vezes + (x.vezes === 1 ? ' compra' : ' compras') : brl(x.total)}</b>${ic('chevron-right', 'sm mut')}</div>
+        <div class="barra"><i data-w="${Math.max(3, (porVezes ? x.vezes / ((max || {}).vezes || 1) : x.total / ((max || {}).total || 1)) * 100)}"></i></div>
+        <div class="mut" style="font-size:12.5px;margin-top:6px">${porVezes ? '<span class="num">' + brl(x.total) + '</span> no total' : x.vezes + ' ' + (x.vezes === 1 ? 'compra' : 'compras')}${modo === 'mes' ? ' neste mês (parcelas pelo mês da fatura)' : ''}</div></div>`;
   }
   /** Todas as lojas (o card mostra só as 3 maiores). */
   function verLojas() {
-    const L = st.dados.lojas || {}, modo = st.lojasModo || 'ano', rk = (modo === 'mes' ? L.rankingMes : L.ranking) || [];
-    $('tLista').textContent = 'Onde você mais compra';
+    const modo = st.lojasModo || 'ano', rk = rankLojas(modo);
+    $('tLista').textContent = 'Onde você mais compra' + ((st.lojasOrdem || 'valor') === 'vezes' ? ' (mais compras)' : '');
     $('listaResumo').innerHTML = `${rk.length} lojas ${modo === 'mes' ? 'neste mês' : 'em 12 meses'} · <b class="num">${brl(rk.reduce((s2, x) => s2 + x.total, 0))}</b> · toque numa loja para ver as compras`;
-    $('listaItens').innerHTML = rk.map(x => barraLoja(x, rk[0].total, modo)).join('');
+    $('listaItens').innerHTML = rk.map(x => barraLoja(x, rk[0], modo)).join('');
     abrir('sheetLista');
     animarBarras($('listaItens'));
   }
@@ -749,6 +756,34 @@
       <div class="card">${htmlCategorias(agruparCarro(A.porCategoria), A.gastos + A.meses.reduce((s, x) => s + (x.ajuda || 0), 0), false)}</div>`;
     animarBarras($('anaAno'));
   }
+  /** Uma pessoa (Quem te deve): as compras que formam o valor, o que ela já pagou e o que você deve a ela. */
+  function verPessoa(p) {
+    const r = st.dados.resumo || {}, x = (r.pessoas || {})[p];
+    if (!x) return;
+    const falta = (r.aReceber || {})[p] || 0;
+    const itemC = c => `<div class="item" data-lanc="${esc(c.id)}"><div class="ic ${c.falta > 0.004 ? 't-amber' : 't-green'}">${ic(c.falta > 0.004 ? 'clock' : 'circle-check-big')}</div>
+      <div class="corpo"><div class="t1">${esc(c.desc)}</div><div class="t2 det">${esc([c.compra ? 'compra ' + c.compra : '', c.n > 1 ? c.n + 'x de ' + brl(c.parcela) : 'à vista', c.conta,
+        c.falta > 0.004 ? (c.n > 1 ? (c.n - c.vencidas) + ' parcela(s) por vir' : 'vence na próxima fatura') : 'já venceu toda'].filter(Boolean).join(' · '))}</div></div>
+      <div class="dir"><div class="val num">${brl(c.total)}</div>${c.falta > 0.004 && c.n > 1 ? `<div class="t2 num">falta ${brl(c.falta)}</div>` : ''}</div></div>`;
+    const bloco = (lista, titulo) => {
+      const vem = lista.filter(c => c.falta > 0.004), foi = lista.filter(c => !(c.falta > 0.004));
+      return (vem.length ? `<div class="dia">${titulo} · ainda correndo</div>` + vem.map(itemC).join('') : '') +
+        (foi.length ? `<details class="dobra"><summary><div class="corpo"><div class="t1">${titulo} · já venceram</div><div class="t2">${foi.length} compra(s)</div></div>
+          <div class="dir"><div class="val num">${brl(foi.reduce((s2, c) => s2 + c.total, 0))}</div></div>${ic('chevron-right', 'sm seta')}</summary>${foi.map(itemC).join('')}</details>` : '');
+    };
+    $('tLista').textContent = p;
+    const partes = [];
+    if (x.teDeve.length) partes.push(`Comprado no total <b class="num">${brl(x.comprado)}</b> · já pagou <b class="num">${brl(x.recebido)}</b> · ${falta >= 0 ? 'falta' : 'pagou a mais'} <b class="num">${brl(Math.abs(falta))}</b>`);
+    if (x.voceDeve.length) partes.push(`Você deve: compras suas no cartão dela, <b class="num">${brl(x.voceDeveTotal)}</b> no total, <b class="num">${brl(x.voceDeveFalta)}</b> ainda por vir.` +
+      (x.repasse ? ' Já sai do repasse dela a cada mês (não conta de novo nos seus gastos).' : ''));
+    $('listaResumo').innerHTML = partes.join('<br>') || 'Nada em aberto.';
+    $('listaItens').innerHTML = (x.teDeve.length ? bloco(x.teDeve, 'Te deve') : '') +
+      ((x.recebidos || []).length ? `<details class="dobra"><summary><div class="corpo"><div class="t1">O que já pagou</div><div class="t2">${x.recebidos.length} pagamento(s)</div></div>
+        <div class="dir"><div class="val num pos">${brl(x.recebido)}</div></div>${ic('chevron-right', 'sm seta')}</summary>` + x.recebidos.map(y => `<div class="item" data-lanc="${esc(y.id)}"><div class="ic t-green">${ic('arrow-down-left')}</div>
+        <div class="corpo"><div class="t1">${esc(y.desc)}</div><div class="t2">${esc(y.data)}</div></div><div class="dir"><div class="val num pos">${brl(y.valor)}</div></div></div>`).join('') + '</details>' : '') +
+      (x.voceDeve.length ? bloco(x.voceDeve, 'Você deve') : '') || vazio('handshake', 'Nada em aberto.');
+    abrir('sheetLista');
+  }
   function verRepasse(quem) {
     const x = (st.dados.resumo.repasse || {})[quem];
     if (!x) return;
@@ -853,11 +888,13 @@
     return `<div class="mut" style="font-size:12.5px;margin-bottom:4px">Seus gastos comparados ao salário líquido${base ? ' (<span class="num">' + brl(base) + '</span>)' : ''}. Meta: ${pctTxt((D.essenciais || 0) * 100)} / ${pctTxt((D.naoEssenciais || 0) * 100)} / ${pctTxt((D.investimentos || 0) * 100)}.${extra || ''}</div>` +
       NOMES.map(([k, nome, icone]) => {
         const v = G[k] || 0, pct = base ? v / base * 100 : 0, meta = (D[k] || 0) * 100;
-        const ruim = k === 'investimentos' ? pct < meta : pct > meta;
+        // A barra mostra quanto da meta já foi usado (43% de uma meta de 50% = barra 86% cheia). Gasto que passa da meta
+        // fica cheio e vermelho; no investimento, passar da meta é bom (fica verde).
+        const daMeta = meta ? pct / meta * 100 : 0, ruim = k !== 'investimentos' && pct > meta + 0.004;
         return `<div class="bar-row" data-acao="ver-grupo" data-grupo="${k}" data-nome="${nome}" style="cursor:pointer"><div class="top"><div class="ic t-berry" style="width:30px;height:30px;border-radius:10px;display:grid;place-items:center">${ic(icone, 'sm')}</div>
           <span class="nome">${nome}</span><b class="num">${brl(v)}</b>${ic('chevron-right', 'sm mut')}</div>
-          <div class="barra" style="position:relative"><i data-w="${Math.min(100, Math.max(3, pct))}" ${ruim ? 'style="background:var(--red)"' : ''}></i></div>
-          <div class="mut" style="font-size:12.5px;margin-top:6px"><span class="num">${Math.round(pct)}%</span> do salário · meta <span class="num">${pctTxt(meta)}</span>${k === 'investimentos' && base ? ' (<span class="num">' + brlCurto(base * meta / 100) + '</span>) · é o que sobrar, pode ser mais' : ''}</div></div>`;
+          <div class="barra" style="position:relative"><i data-w="${Math.min(100, Math.max(3, daMeta))}" ${ruim ? 'style="background:var(--red)"' : ''}></i></div>
+          <div class="mut" style="font-size:12.5px;margin-top:6px"><span class="num">${Math.round(pct)}%</span> do salário · meta <span class="num">${pctTxt(meta)}</span> · <span class="num ${ruim ? 'neg' : ''}">${Math.round(daMeta)}%</span> da meta${k === 'investimentos' && base ? ' (<span class="num">' + brlCurto(base * meta / 100) + '</span>) · é o que sobrar, pode ser mais' : ''}</div></div>`;
       }).join('');
   }
   function htmlCategorias(porCat, total, clicavel) {
@@ -902,21 +939,26 @@
     const entre = Object.keys(deve).map(p => [p, (r.aReceber || {})[p] || 0, deve[p]]).filter(([, a, d]) => Math.abs(a) > 0.004 || d > 0.004);
     const rec = Object.entries(r.aReceber || {}).filter(([p, v]) => Math.abs(v) > 0.004 && !deve[p]).sort((a, b) => b[1] - a[1]);
     const rm = Object.entries(r.receberMes || {}).filter(([, x]) => x.esperado > 0.004 || x.recebido > 0.004);
+    let dev = [];
     $('cardReceber').innerHTML = (rm.length ? '<div class="dia">Este mês</div>' : '') + rm.map(([p, x]) => {
       const dif = x.recebido - x.esperado, ok = dif > -0.01;
-      return `<div class="item"><div class="ic ${ok ? 't-green' : 't-amber'}">${ic(ok ? 'circle-check-big' : 'clock')}</div>
+      return `<div class="item" data-acao="ver-pessoa" data-p="${esc(p)}" style="cursor:pointer"><div class="ic ${ok ? 't-green' : 't-amber'}">${ic(ok ? 'circle-check-big' : 'clock')}</div>
         <div class="corpo"><div class="t1">${esc(p)}</div><div class="t2">devia <span class="num">${brl(x.esperado)}</span></div><div class="t2">pagou <span class="num">${brl(x.recebido)}</span></div></div>
-        <div class="dir"><span class="badge ${ok ? 'pago' : 'pend'}">${Math.abs(dif) < 0.01 ? 'Recebido' : dif > 0 ? 'Pagou a mais' : 'Falta'}</span>${Math.abs(dif) >= 0.01 ? `<div class="t2 num">${brl(Math.abs(dif))}</div>` : ''}</div></div>`;
-    }).join('') + (rec.length ? (rm.length ? '<div class="dia">No total, ainda falta</div>' : '') + rec.map(([p, v]) => `<div class="item"><div class="ic t-blue">${ic('users')}</div>
+        <div class="dir"><span class="badge ${ok ? 'pago' : 'pend'}">${Math.abs(dif) < 0.01 ? 'Recebido' : dif > 0 ? 'Pagou a mais' : 'Falta'}</span>${Math.abs(dif) >= 0.01 ? `<div class="t2 num">${brl(Math.abs(dif))}</div>` : ''}</div>${ic('chevron-right', 'sm mut')}</div>`;
+    }).join('') + (rec.length ? (rm.length ? '<div class="dia">No total, ainda falta</div>' : '') + rec.map(([p, v]) => `<div class="item" data-acao="ver-pessoa" data-p="${esc(p)}" style="cursor:pointer"><div class="ic t-blue">${ic('users')}</div>
         <div class="corpo"><div class="t1">${esc(p)}</div><div class="t2">${p === (st.cfg && st.cfg.donoReembolso) ? (v > 0 ? 'falta o reembolso chegar' : 'reembolso veio a mais') : v > 0 ? 'falta te pagar' : 'pagou a mais'}</div></div>
-        <div class="dir"><div class="val num">${brl(Math.abs(v))}</div></div></div>`).join('')
+        <div class="dir"><div class="val num">${brl(Math.abs(v))}</div></div>${ic('chevron-right', 'sm mut')}</div>`).join('')
       : (rm.length || entre.length ? '' : vazio('handshake', 'Ninguém te deve nada.')))
       + (entre.length ? '<div class="dia">Entre vocês</div>' + entre.map(([p, a, d]) => {
         const saldo = a - d;
-        return `<div class="item"><div class="ic ${saldo >= -0.004 ? 't-green' : 't-amber'}">${ic('arrow-left-right')}</div>
+        return `<div class="item" data-acao="ver-pessoa" data-p="${esc(p)}" style="cursor:pointer"><div class="ic ${saldo >= -0.004 ? 't-green' : 't-amber'}">${ic('arrow-left-right')}</div>
           <div class="corpo"><div class="t1">${esc(p)}</div><div class="t2" style="white-space:normal">te deve <span class="num">${brl(Math.max(0, a))}</span> · você deve <span class="num">${brl(d)}</span> (compras suas no cartão dela)</div></div>
-          <div class="dir"><div class="val num ${saldo < -0.004 ? 'neg' : 'pos'}">${brl(Math.abs(saldo))}</div><div class="t2">${Math.abs(saldo) < 0.005 ? 'quites' : saldo > 0 ? 'ela te deve' : 'você deve'}</div></div></div>`;
-      }).join('') : '');
+          <div class="dir"><div class="val num ${saldo < -0.004 ? 'neg' : 'pos'}">${brl(Math.abs(saldo))}</div><div class="t2">${Math.abs(saldo) < 0.005 ? 'quites' : saldo > 0 ? 'ela te deve' : 'você deve'}</div></div>${ic('chevron-right', 'sm mut')}</div>`;
+      }).join('') : '')
+      // Você deve a quem manda repasse (ex.: compra sua no cartão da mãe): já sai do repasse, aqui é só para conferir
+      + ((dev = Object.entries(r.pessoas || {}).filter(([, x]) => x.repasse && x.voceDeveFalta > 0.004)).length ? '<div class="dia">Você deve</div>' + dev.map(([p, x]) => `<div class="item" data-acao="ver-pessoa" data-p="${esc(p)}" style="cursor:pointer"><div class="ic t-amber">${ic('wallet')}</div>
+          <div class="corpo"><div class="t1">${esc(p)}</div><div class="t2" style="white-space:normal">compras suas no cartão dela · sai do repasse a cada mês</div></div>
+          <div class="dir"><div class="val num neg">${brl(x.voceDeveFalta)}</div><div class="t2">ainda falta</div></div>${ic('chevron-right', 'sm mut')}</div>`).join('') : '');
 
     const rep = Object.entries(r.repasse || {});
     $('blocoRepasse').hidden = !rep.length;
@@ -1105,6 +1147,7 @@
     if (a === 'abrir-devolver') return abrirDevolver();
     if (a === 'abrir-dividir') return abrirDividir();
     if (a === 'lojas-modo') { st.lojasModo = el.dataset.modo; return renderLojas(); }
+    if (a === 'lojas-ordem') { st.lojasOrdem = el.dataset.ordem; return renderLojas(); }
     if (a === 'ver-loja') return verLoja(el.dataset.loja);
     if (a === 'ver-guardado') { fechar(); renderGuardado(); return setTimeout(() => abrir('sheetGuardado'), 200); }
     if (a === 'novo-saldo') return abrirSaldo(el.dataset.onde || '');
@@ -1122,6 +1165,7 @@
     if (a === 'fat-cat') { st.fat.cat = el.dataset.cat; return renderFatura(); }
     if (a === 'ver-grupo') return verGrupo(el.dataset.grupo, el.dataset.nome);
     if (a === 'ver-repasse') return verRepasse(el.dataset.quem);
+    if (a === 'ver-pessoa') return verPessoa(el.dataset.p);
     if (a === 'ver-cat') return verCat(el.dataset.cat);
     if (a === 'fut-cartao') { st.futOff = st.futOff || {}; st.futOff[el.dataset.cartao] = !st.futOff[el.dataset.cartao]; return renderFuturo(); }
     if (a === 'ana-modo') return anaModo(el.dataset.modo);
