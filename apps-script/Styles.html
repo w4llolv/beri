@@ -113,6 +113,13 @@
   .fat-resumo { margin-bottom: 10px; }
   .aviso-terc { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(96, 165, 250, .1); color: #bfdbfe; font-size: 12.5px; line-height: 1.4; }
   .aviso-terc .i { flex: none; margin-top: 1px; }
+  .conferencia { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; padding: 10px 12px; border-radius: 12px; font-size: 12.5px; line-height: 1.4; }
+  .conferencia .i { flex: none; margin-top: 1px; }
+  .livre-prox { display: flex; gap: 8px; align-items: center; width: 100%; margin-top: 12px; padding: 10px 12px; border: 1px solid var(--line, rgba(255,255,255,.08)); border-radius: 12px; background: transparent; color: inherit; font: inherit; font-size: 12.5px; line-height: 1.4; text-align: left; cursor: pointer; }
+  .livre-prox > span { flex: 1; }
+  .livre-prox .i { flex: none; }
+  .conferencia.ok { background: var(--green-soft, rgba(16, 185, 129, .12)); color: #a7f3d0; }
+  .conferencia.dif { background: rgba(251, 191, 36, .12); color: #fde68a; }
   /* menu */
   .menu .item { width: 100%; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
   .menu .item + .item { border-top: 1px solid var(--line); }
@@ -130,6 +137,8 @@
   .seta-faixa:disabled { opacity: .3; cursor: default; }
   .seta-faixa .i { width: 16px; height: 16px; }
   .item.prevista { opacity: .78; }
+  .item.repetida { opacity: .55; }
+  .item.repetida .val { text-decoration: line-through; }
   .item.prevista .t1 { font-style: italic; }
   .badge.prev { background: rgba(162, 89, 255, .14); color: #c4a1ff; }
   .menu .item:active { background: var(--surface-2); }

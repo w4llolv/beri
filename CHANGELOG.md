@@ -1,5 +1,13 @@
 # Versões
 
+## 2.20.0 (30/12/2026)
+- **A fatura fecha quando o banco diz que fechou**: o dia fixo de fechamento virou só previsão. O Beri lê o e-mail de fatura fechada (Nubank, Itaú e PicPay, e o aviso do Notifica Compras) e usa a data real. Quem comprou depois do fechamento já vê a compra na fatura seguinte.
+- **Conferência com o banco**: na fatura fechada aparece o total do banco ao lado do total do Beri. Se bate, mostra "confere"; se não bate, mostra a diferença para você conferir as compras. As datas e totais ficam na nova aba **Faturas** da planilha (pode corrigir à mão; linha com Origem "Manual" a automação não muda).
+- **Compra repetida não soma**: quando a mesma compra chega por dois caminhos (notificação, Shell Box, fatura do banco), a cópia aparece riscada, com o selo "repetida?", e fica fora dos totais até você revisar.
+- **Compra parcelada**: quando a parcela 1 chega na fatura do banco, o Beri já lança as próximas parcelas nos meses seguintes. Se a mesma compra tinha entrado pelo valor cheio, essa linha vira repetida.
+- **Valor livre do mês seguinte**: no Início, embaixo do valor livre, aparece quanto do próximo mês já está usado (parcelas em aberto e compras feitas depois que a fatura fechou). Tocar leva ao mês seguinte.
+- Avisos do banco que não são gasto (boleto gerado, fatura fechada, lembrete de vencimento) não entram mais como lançamento.
+
 ## 2.19.0 (28/12/2026)
 - **Onde você mais compra**: escolha ordenar por **valor** gasto ou por **quantidade** de compras.
 - **Essenciais, não essenciais e investimento**: a barra agora mostra quanto da meta você já usou. Se passar da meta nos gastos, a barra fica cheia e vermelha; no investimento, passar da meta é bom.

@@ -117,11 +117,13 @@ function automacaoRodarAgora() {
     if (String(cfg['Ligado']).toLowerCase() !== 'sim') return 'Desligado na aba Automação.';
     const ctx = contextoLancamentos_(cfg);
     const novos = [];
+    try { res.faturas = lerFaturasFechadas_(cfg); } catch (e) { res.erros.push('Faturas fechadas: ' + e.message); }
     [lerShellBox_, lerNubankCsv_, lerNotificacoes_].forEach(fn => {
       try { fn(cfg, ctx, novos); } catch (e) { res.erros.push(fn.name + ': ' + e.message); }
     });
     if (novos.length) {
       gravarLinhas_(novos.map(n => n.linha));
+      try { marcarRepetidasNaPlanilha_(ctx.marcar); } catch (e) { res.erros.push('Repetidas: ' + e.message); }
       marcarFixasPagas_(ctx.fixasMarcar);
       try { substituirFixasNoCartao_(ctx.substituir); } catch (e) { res.erros.push('Contas fixas no cartão: ' + e.message); }
       try { vincularEstornos_(); } catch (e) { res.erros.push('Estornos: ' + e.message); }
@@ -131,6 +133,7 @@ function automacaoRodarAgora() {
     try { res.pitStop = sincronizarPitStop_(cfg, novos); } catch (e) { res.erros.push('Pit Stop: ' + e.message); }
   } finally {
     const txt = res.criados + ' novo(s), ' + res.duplicadosSuspeitos + ' possível(is) duplicado(s), ' +
+      (res.faturas ? res.faturas + ' fatura(s) fechada(s) lida(s), ' : '') +
       res.pitStop + ' enviado(s) ao Pit Stop' + (res.erros.length ? '. ERROS: ' + res.erros.join(' | ') : '');
     try { gravarConfigAuto_({ 'Última execução': new Date(), 'Resultado': txt }); } catch (e) {}
     lock.releaseLock();
@@ -229,7 +232,7 @@ function garantirOrigem_(nome) {
 function contextoLancamentos_(cfg) {
   const sh = aba_(ABA.LANC);
   const ult = ultimaLinha_(sh, 1);
-  const ctx = { ids: new Set(), porContaValor: {}, aprendidas: {}, fixasLanc: [], substituir: [] };
+  const ctx = { ids: new Set(), porContaValor: {}, aprendidas: {}, fixasLanc: [], substituir: [], parcelas: [], cheias: [], marcar: [] };
   if (ult >= 2) {
     sh.getRange(2, 1, ult - 1, 15).getValues().forEach(r => {
       if (!r[0]) return;
@@ -238,7 +241,12 @@ function contextoLancamentos_(cfg) {
       if (r[12] === 'Script contas fixas' && r[7] === 'Crédito' && r[1] instanceof Date)
         ctx.fixasLanc.push({ id: String(r[0]), data: r[1], conta: String(r[6]), desc: String(r[2]), valor: Number(r[4]) || 0 });
       const k = r[6] + '|' + centavos_(r[4]);
-      (ctx.porContaValor[k] = ctx.porContaValor[k] || []).push({ id: String(r[0]), data: r[1], origem: r[12] });
+      (ctx.porContaValor[k] = ctx.porContaValor[k] || []).push({ id: String(r[0]), data: r[1], origem: r[12], k: Number(r[9]) || 1, n: Number(r[10]) || 1 });
+      // Para achar parcelas que já existem e a compra parcelada que entrou pelo valor cheio (2.20.0)
+      if (r[7] === 'Crédito' && r[3] === 'Despesa' && r[1] instanceof Date && !ehRepetida_(r)) {
+        const e = { id: String(r[0]), data: r[1], conta: String(r[6]), valor: Number(r[4]) || 0, k: Number(r[9]) || 1, n: Number(r[10]) || 1 };
+        if (e.n > 1) ctx.parcelas.push(e); else ctx.cheias.push(e);
+      }
       // Aprende: categoria de lançamentos já revisados ou manuais
       if (r[5] && String(r[14]).indexOf('[REVISAR') !== 0) ctx.aprendidas[chaveDesc_(r[2])] = r[5];
     });
@@ -279,13 +287,41 @@ function novoAuto_(cfg, ctx, novos, d) {
     ctx.substituir.push({ velho: fixaCartao.id, novo: id, data: d.data, valor: valor });
     d.obs = 'Cobrança real de "' + fixaCartao.desc + '" (substituiu a linha prevista de ' + fixaCartao.valor.toFixed(2).replace('.', ',') + '). ' + (d.obs || '');
   }
+  // Parcela que já está lançada (gerada pelo Beri, vinda da notificação ou lançada à mão): não lança de novo.
+  // Duas compras iguais no mesmo CSV continuam entrando (o CSV não é comparado com ele mesmo).
+  const nParc = Number(d.parcelas) || 1, kParc = Number(d.parcela) || 1;
+  if (d.forma === 'Crédito' && nParc > 1) {
+    // A gerada pelo Beri procura qualquer linha da mesma parcela; a que vem do banco não casa com outra do mesmo CSV
+    const livre = x => d.gerada ? !x.pelaGerada : !x.usada;
+    const ja = ctx.parcelas.find(x => livre(x) && x.conta === d.conta && x.n === nParc && x.k === kParc &&
+      Math.abs(x.valor - valor) <= 0.05 && d.data instanceof Date && Math.abs(x.data - d.data) <= 40 * 864e5 &&
+      (d.gerada || /-P\d+$/.test(x.id) || x.id.indexOf('AUTO-NUC-') !== 0));
+    if (ja) { if (d.gerada) ja.pelaGerada = true; else ja.usada = true; return null; }
+  }
+  // Compra parcelada que também entrou pelo valor cheio (notificação sem "em Nx"): a de valor cheio fica como repetida
+  let cheia = null, parcelaDeCheia = null;
+  if (d.forma === 'Crédito' && d.tipo !== 'Receita' && d.data instanceof Date && !d.gerada) {
+    const perto = x => x.conta === d.conta && Math.abs(x.data - d.data) <= 4 * 864e5;
+    if (nParc > 1 && kParc === 1) {
+      cheia = ctx.cheias.find(x => !x.usada && perto(x) && Math.abs(x.valor - valor * nParc) <= 0.01 * nParc + 0.01);
+      if (cheia) { cheia.usada = true; d.totalCheio = cheia.valor; }
+    } else if (nParc === 1) {
+      parcelaDeCheia = ctx.parcelas.find(x => x.k === 1 && perto(x) && Math.abs(x.valor * x.n - valor) <= 0.01 * x.n + 0.01);
+    }
+  }
   const k = d.conta + '|' + centavos_(valor);
   const tol = (d.parcela > 1 ? 40 * 24 : 36) * 3600 * 1000; // parcelas: a data é estimada
   // Conta fixa no cartão (lançada pelo Beri no dia do vencimento): a cobrança real varia uns dias.
-  const parecido = (ctx.porContaValor[k] || []).find(x => x.data instanceof Date && !(fixaCartao && x.id === fixaCartao.id) &&
+  // Outra parcela da mesma compra (mesmo valor e data, número diferente) não é repetida
+  const outraParcela = x => nParc > 1 && x.n === nParc && x.k !== kParc;
+  // Duas linhas iguais no MESMO arquivo do banco são duas cobranças de verdade (ex.: dois estacionamentos no dia)
+  const mesmoArquivo = x => !!ctx.arquivo && x.arquivo === ctx.arquivo;
+  const parecido = (ctx.porContaValor[k] || []).find(x => x.data instanceof Date && !(fixaCartao && x.id === fixaCartao.id) && !outraParcela(x) && !mesmoArquivo(x) &&
     Math.abs(x.data - d.data) <= (x.origem === 'Script contas fixas' ? Math.max(tol, 6 * 24 * 3600 * 1000) : tol));
-  (ctx.porContaValor[k] = ctx.porContaValor[k] || []).push({ id: id, data: d.data });
-  let marca = parecido ? '[REVISAR: possível duplicado de ' + parecido.id + ']' : AUTO.MARCA;
+  (ctx.porContaValor[k] = ctx.porContaValor[k] || []).push({ id: id, data: d.data, k: kParc, n: nParc, arquivo: ctx.arquivo || '' });
+  let marca = parecido ? '[REVISAR: possível duplicado de ' + parecido.id + ']'
+    : parcelaDeCheia ? '[REVISAR: possível duplicado de ' + parcelaDeCheia.id + ' (valor cheio da compra parcelada em ' + parcelaDeCheia.n + 'x)]'
+    : d.gerada ? '' : AUTO.MARCA;
   // Conta fixa pendente do mês com o mesmo valor (paga por boleto/Pix): marca como paga e usa os dados dela
   if (!parecido && (d.tipo === 'Despesa' || d.tipo === 'Receita') && /conta$/.test(String(d.conta))) {
     const fx = (ctx.fixasPendentes || []).find(f => !f.usada && f.centavos === centavos_(valor) &&
@@ -317,8 +353,20 @@ function novoAuto_(cfg, ctx, novos, d) {
     d.dono || DONO_PADRAO, d.parcela || 1, d.parcelas || 1, d.grupo || '', d.origem, '',
     (marca + ' ' + (d.obs || '')).trim().slice(0, 450),
   ];
-  const n = { linha: linha, suspeito: !!parecido, extra: d.extra || null };
+  const n = { linha: linha, suspeito: !!(parecido || parcelaDeCheia), extra: d.extra || null };
   novos.push(n);
+  // A compra de valor cheio que já estava lançada passa a ser a repetida (a parcela do banco é a certa)
+  if (cheia && !parecido) {
+    const nota = '[REVISAR: possível duplicado de ' + id + ' (valor cheio da compra parcelada em ' + nParc + 'x)]';
+    const nv = novos.find(x => x.linha[0] === cheia.id);
+    if (nv) nv.linha[14] = (nota + ' ' + String(nv.linha[14]).replace(/^\[REVISAR[^\]]*\]\s*/, '')).trim().slice(0, 450);
+    else ctx.marcar.push({ id: cheia.id, nota: nota });
+  }
+  // Para as próximas linhas da mesma execução
+  if (d.forma === 'Crédito' && (d.tipo || 'Despesa') === 'Despesa' && d.data instanceof Date && !parecido && !parcelaDeCheia) {
+    const e = { id: id, data: d.data, conta: String(d.conta), valor: valor, k: kParc, n: nParc };
+    if (nParc > 1) ctx.parcelas.push(Object.assign(e, { usada: true, pelaGerada: !!d.gerada })); else ctx.cheias.push(e);
+  }
   return n;
 }
 
@@ -405,9 +453,55 @@ function lerNubankCsv_(cfg, ctx, novos) {
     m.getAttachments().forEach(a => {
       if (!/\.csv$/i.test(a.getName())) return;
       const txt = a.getDataAsString('UTF-8').replace(/^\uFEFF/, '');
-      parseNubankCsv_(txt, cfg).forEach(d => lancarNubankConta_(cfg, ctx, novos, d));
+      const lista = parseNubankCsv_(txt, cfg);
+      ctx.arquivo = m.getId() + '|' + a.getName();
+      // Compra parcelada nova (parcela 1/N que entrou agora, sem repetir outra linha): lança também as próximas
+      // parcelas, que já ocupam as faturas e o valor livre dos meses seguintes. Compras antigas já têm as parcelas.
+      const comecos = [];
+      lista.forEach(d => {
+        if (d.forma === 'Crédito' && d.parcelas > 1 && d.parcela === 1) {
+          const n = novoAuto_(cfg, ctx, novos, d);
+          if (n && !n.suspeito) comecos.push(d);
+        } else lancarNubankConta_(cfg, ctx, novos, d);
+      });
+      comecos.forEach(d => lancarParcelasFuturas_(cfg, ctx, novos, d));
+      ctx.arquivo = '';
+      // Arquivo "Nubank_2027-01-06.csv" = fatura que vence em 06/01/2027: o total confere a fatura no app
+      const mv = String(a.getName()).match(/(\d{4})-(\d{2})-(\d{2})\.csv$/i);
+      if (mv && lista.some(d => d.forma === 'Crédito')) {
+        const total = totalFaturaCsv_(txt);
+        if (total !== null) registrarFatura_({ cartao: 'Nubank cartão', venc: new Date(+mv[1], +mv[2] - 1, +mv[3]), total: total,
+          origem: 'CSV do banco', soCompletar: true });
+      }
     });
   });
+}
+
+/**
+ * Próximas parcelas (p+1..N) de uma compra parcelada da fatura, com a mesma data da compra e o mesmo Grupo.
+ * Não lança a que já existe (vinda da notificação, à mão ou do CSV de outra fatura). Quando a mesma compra
+ * entrou pelo valor cheio, divide esse valor (a primeira parcela leva os centavos que sobram, igual aos bancos).
+ */
+function lancarParcelasFuturas_(cfg, ctx, novos, d) {
+  const n = d.parcelas;
+  const vals = d.totalCheio ? dividirParcelas(d.totalCheio, n) : null;
+  for (let k = d.parcela + 1; k <= n; k++) {
+    novoAuto_(cfg, ctx, novos, Object.assign({}, d, {
+      chave: d.chave + '-P' + k, parcela: k, valor: vals ? vals[k - 1] : d.valor, gerada: true, extra: null,
+      obs: 'Parcela ' + k + '/' + n + ' lançada pelo Beri a partir da fatura (' + String(d.obs || '').replace(/^Fatura Nubank:\s*/, '') + ').',
+    }));
+  }
+}
+/** Soma da fatura no CSV do cartão (compras, estornos e descontos), sem o pagamento da fatura anterior. */
+function totalFaturaCsv_(txt) {
+  const linhas = Utilities.parseCsv(txt);
+  if (!linhas.length || normalizar_(linhas[0][0]) !== 'date') return null;
+  let t = 0;
+  linhas.slice(1).forEach(r => {
+    if (r.length < 3 || !r[0] || /pagamento recebido/i.test(r[1])) return;
+    t += numBR_(String(r[2]).replace(/\s/g, ''));
+  });
+  return Math.round(t * 100) / 100;
 }
 
 /**
@@ -528,7 +622,7 @@ function parseNubankCsv_(txt, cfg) {
         chave: 'NUC-' + hash_(base + '|' + vistos[base]), data: data, valor: v,
         descricao: limpar_(String(r[1]).replace(/\s*-\s*Parcela.*$/i, '')), tipo: 'Despesa',
         conta: 'Nubank cartão', forma: 'Crédito', origem: AUTO.ORIGEM_EXTRATO,
-        parcela: p, parcelas: parc ? +parc[2] : 1,
+        parcela: p, parcelas: parc ? +parc[2] : 1, grupo: parc && +parc[2] > 1 && p === 1 ? 'GNUC-' + hash_(base + '|' + vistos[base]) : '',
         obs: 'Fatura Nubank: ' + r[1] + (p > 1 ? ' (data no extrato ' + r[0] + ')' : ''),
       });
     });
@@ -586,6 +680,8 @@ function parseNotificacao_(t, quando) {
   const tudo = titulo + ' ' + texto;
   const n = normalizar_(tudo);
   if (/recusad|negad|nao aprovad|nao autorizad|estorn|cancelad|fatura (fechou|fechada|disponivel)|limite|codigo|token|senha/.test(n)) return null;
+  // Avisos (não são gasto): boleto novo/gerado, fatura que fechou ou vai vencer (2.20.0)
+  if (/novo boleto|boleto (emitido|gerado|disponivel|criado)|\bfechou\b|fatura (vence|venceu|vencendo)|vence (hoje|amanha)|lembrete/.test(n)) return null;
   const mv = tudo.match(/R\$\s*([\d.]+,\d{2})/);
   if (!mv) return null;
   const valor = numBR_(mv[1]);
@@ -612,6 +708,105 @@ function parseNotificacao_(t, quando) {
     parcelas: parc ? +parc[1] : 1,
     obs: (app ? app + ': ' : '') + limpar_(tudo).slice(0, 300),
   };
+}
+
+/* ================= 4. Faturas fechadas (e-mail do banco) — 2.20.0 ================= */
+
+const MESES_PT_ = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+
+/**
+ * O fechamento de verdade vem no e-mail do banco (o dia fixo é só previsão). Lê:
+ *  - Itaú: "A fatura do seu cartão final ... fechou" (valor total e vencimento no corpo);
+ *  - Nubank: "A fatura do seu cartão Nubank está fechada" (vencimento no nome do PDF ou "vence no dia 6 de janeiro");
+ *  - Notifica Compras: "Sua fatura com vencimento em 06/01 fechou";
+ *  - PicPay: "Sua fatura PicPay Card está fechada" (vencimento pelo dia cadastrado do cartão).
+ * Fecha em = dia do e-mail no horário do Brasil; e-mail de madrugada/manhã (antes do meio-dia) = fechou no dia anterior.
+ * Só olha os últimos 25 dias (uma fatura por mês) para não mexer em faturas antigas já pagas.
+ */
+function lerFaturasFechadas_(cfg) {
+  const desde = ' newer_than:25d after:' + seg_(cfg.desde);
+  const cartoes = typeof cartoesCredito_ === 'function' ? cartoesCredito_() : [];
+  const cfgDe = nome => cartoes.find(c => c.nome === nome) || { fecha: 30, vence: 5 };
+  const achados = [];
+  const fechaDoEmail_ = quando => {
+    const d = new Date(quando);
+    const f = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    if (d.getHours() < 12) f.setDate(f.getDate() - 1);
+    return f;
+  };
+  // dia/mês sem ano: a primeira data a partir do fechamento
+  const proxData_ = (dia, mes0, depois) => {
+    let v = new Date(depois.getFullYear(), mes0, dia);
+    if (v < depois) v = new Date(depois.getFullYear() + 1, mes0, dia);
+    return v;
+  };
+  const add = (cartao, m, venc, total, origem) => {
+    const fecha = fechaDoEmail_(m.getDate());
+    const dias = Math.round((venc - fecha) / 864e5);
+    if (!(dias >= 3 && dias <= 20)) return;   // não parece o fechamento desta fatura
+    achados.push({ cartao: cartao, fecha: fecha, venc: venc, total: total, origem: origem, quando: m.getDate() });
+  };
+  // Itaú
+  buscarMensagens_('from:(itau.com.br) subject:fechou' + desde).forEach(m => {
+    const t = textoDe_(m);
+    const mv = t.match(/Vencimento:?\s*(\d{2})\/(\d{2})\/(\d{4})/i);
+    if (!mv) return;
+    const mt = t.match(/Valor total:?\s*R\$\s*([\d.]+,\d{2})/i);
+    add('Itaú cartão', m, new Date(+mv[3], +mv[2] - 1, +mv[1]), mt ? numBR_(mt[1]) : null, 'E-mail do banco');
+  });
+  // Nubank
+  buscarMensagens_('from:(nubank.com.br) subject:fatura subject:fechada' + desde).forEach(m => {
+    let venc = null;
+    m.getAttachments().forEach(a => {
+      const x = String(a.getName()).match(/(\d{4})-(\d{2})-(\d{2})\.pdf$/i);
+      if (x) venc = new Date(+x[1], +x[2] - 1, +x[3]);
+    });
+    if (!venc) {
+      const x = normalizar_(textoDe_(m)).match(/vence no dia (\d{1,2}) de ([a-z]+)/);
+      const mes0 = x ? MESES_PT_.indexOf(x[2]) : -1;
+      if (mes0 >= 0) venc = proxData_(+x[1], mes0, fechaDoEmail_(m.getDate()));
+    }
+    if (venc) add('Nubank cartão', m, venc, null, 'E-mail do banco');
+  });
+  // Notifica Compras (notificação do app do banco no celular)
+  buscarMensagens_('subject:"Notifica Compras" fatura fechou' + desde).forEach(m => {
+    const t = textoDe_(m), n = normalizar_(t);
+    const x = t.match(/fatura com vencimento em (\d{2})\/(\d{2})\s+fechou/i);
+    if (!x) return;
+    const app = normalizar_((t.match(/^\s*app\s*[:=]\s*(.+)$/im) || [])[1] || n);
+    const cartao = /nubank/.test(app) ? 'Nubank cartão' : /itau/.test(app) ? 'Itaú cartão' : /picpay/.test(app) ? 'PicPay cartão' : '';
+    if (cartao) add(cartao, m, proxData_(+x[1], +x[2] - 1, fechaDoEmail_(m.getDate())), null, 'Notificação do banco');
+  });
+  // PicPay: o e-mail não traz o vencimento; usa o dia cadastrado, se o fechamento estiver perto do previsto
+  buscarMensagens_('from:(picpay.com) subject:fatura subject:fechada' + desde).forEach(m => {
+    const c = cfgDe('PicPay cartão'), fecha = fechaDoEmail_(m.getDate());
+    const venc = pagamentoDaCompra_(fecha, c);
+    const previsto = new Date(venc.getFullYear(), venc.getMonth() - (c.fecha > c.vence ? 1 : 0), c.fecha);
+    if (Math.abs(previsto - fecha) <= 3 * 864e5) add('PicPay cartão', m, venc, null, 'E-mail do banco');
+  });
+  // Mais de um aviso da mesma fatura: vale o primeiro (o fechamento é quando o primeiro chegou)
+  achados.sort((a, b) => a.quando - b.quando);
+  const feitos = {};
+  let n = 0;
+  achados.forEach(f => {
+    const k = f.cartao + '|' + mesK_(f.venc);
+    if (feitos[k]) { if (f.total !== null && feitos[k].total === null) feitos[k].total = f.total; else return; }
+    else feitos[k] = f;
+    const r = registrarFatura_({ cartao: f.cartao, fecha: f.fecha, venc: f.venc, total: f.total, situacao: 'Fechada', origem: f.origem });
+    if (r === 'nova') n++;
+  });
+  return n;
+}
+
+/** Marca como possível repetida (não soma até revisar) linhas que já estavam na planilha. */
+function marcarRepetidasNaPlanilha_(lista) {
+  (lista || []).forEach(x => {
+    let a;
+    try { a = acharLinha_(x.id); } catch (e) { return; }
+    const obs = String(a.r[14] || '');
+    if (/^\[REVISAR: possível duplicado/.test(obs)) return;
+    a.sh.getRange(a.linha, 15).setValue((x.nota + ' ' + obs.replace(/^\[REVISAR[^\]]*\]\s*/, '')).trim().slice(0, 450));
+  });
 }
 
 /* ================= Pit Stop ================= */

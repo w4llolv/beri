@@ -4,7 +4,7 @@
  * (Extensões > Apps Script). Veja LEIA-ME.md para instalar.
  */
 
-const VERSAO = '2.19.0';
+const VERSAO = '2.20.0';
 // Planilha "Finanças - núcleo (2027)". Usada se o script não estiver dentro da planilha.
 const PLANILHA_ID = '1nklwec4y6T5zAqLTDXaH2NaBAvOel9sDr7cS9Qva_hU';
 
@@ -15,6 +15,7 @@ const ABA = {
   STATUS: 'Status mensal',
   LISTAS: 'Listas',
   ORC: 'Orçamento',
+  FATURAS: 'Faturas',
 };
 const COL_LANC = 15;      // A..O são entrada; P..S são fórmulas
 const COL_FORMULAS = 16;  // P
@@ -79,7 +80,7 @@ function onOpen() {
     .addItem('Gerar status do próximo mês', 'gerarStatusProximoMes')
     .addItem('Atualizar contas do mês (depois de editar Contas fixas)', 'atualizarContasDoMes')
     .addSeparator()
-    .addItem('Ajustes da versão 2.19.0 (rodar uma vez)', 'ajustesV250')
+    .addItem('Ajustes da versão 2.20.0 (rodar uma vez)', 'ajustesV250')
     .addSeparator()
     .addItem('Ligar automação (e-mails + Pit Stop)', 'instalarAutomacao')
     .addItem('Rodar automação agora', 'automacaoRodarAgora')
@@ -257,9 +258,144 @@ function garantirColuna_(sh, col, titulo) {
 }
 
 /** Lê Lançamentos até a coluna pedida, completando com vazio se a planilha ainda não tem a coluna. */
-function lerLanc_(sh, ult, ate) {
+/**
+ * Lê os lançamentos (A..ate). Desde a 2.20.0:
+ *  - a data de pagamento (coluna R) das compras no cartão segue as faturas fechadas de verdade (aba Faturas),
+ *    não só o dia fixo de fechamento (ver vencDaCompra_);
+ *  - "possível duplicado" que ainda espera revisão fica de fora das contas (vai em v.repetidas).
+ * cru = true devolve tudo como está na planilha (para editar uma linha).
+ */
+function lerLanc_(sh, ult, ate, cru) {
   const nc = Math.min(ate, sh.getMaxColumns());
-  return sh.getRange(2, 1, ult - 1, nc).getValues().map(r => nc < ate ? r.concat(Array(ate - nc).fill('')) : r);
+  const v = sh.getRange(2, 1, ult - 1, nc).getValues().map(r => nc < ate ? r.concat(Array(ate - nc).fill('')) : r);
+  if (cru) return v;
+  const cal = calendarioFaturas_();
+  if (cal.temAlgum) v.forEach(r => {
+    if (!r[0] || r[7] !== 'Crédito' || !(r[1] instanceof Date)) return;
+    const nv = vencDaCompra_(r[1], Number(r[9]) || 1, String(r[6]), Number(r[15]) || 0, Number(r[16]) || 0, cal);
+    if (nv) { r[17] = nv; r[18] = new Date(nv.getFullYear(), nv.getMonth(), 1); }
+  });
+  const out = [], repetidas = [];
+  v.forEach(r => (ehRepetida_(r) ? repetidas : out).push(r));
+  out.repetidas = repetidas;
+  return out;
+}
+/** Linha marcada pela automação como possível duplicado e ainda não revisada: não soma em nada. */
+function ehRepetida_(r) { return !!r[0] && /^\[REVISAR: possível duplicado/.test(String(r[14] || '')); }
+
+/* ---------------- Faturas fechadas (aba Faturas) ---------------- */
+
+const FAT_CAB = ['Cartão', 'Fecha em (última compra que entra)', 'Vence em', 'Total do banco (R$)', 'Situação', 'Origem', 'Observação'];
+let CAL_CACHE_ = null;
+const dia0_ = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const mesK_ = d => d.getFullYear() * 12 + d.getMonth();
+function addMeses_(d, j) {
+  const ult = new Date(d.getFullYear(), d.getMonth() + j + 1, 0).getDate();
+  return new Date(d.getFullYear(), d.getMonth() + j, Math.min(d.getDate(), ult));
+}
+/** Linhas da aba Faturas (fechamentos de verdade, lidos dos e-mails/PDF do banco ou escritos à mão). */
+function lerFaturasReais_() {
+  const sh = ss_().getSheetByName(ABA.FATURAS);
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 7).getValues().map((r, i) => ({
+    linha: i + 2, cartao: String(r[0] || '').trim(), fecha: r[1] instanceof Date ? dia0_(r[1]) : null,
+    venc: r[2] instanceof Date ? dia0_(r[2]) : null, total: r[3] === '' || r[3] === null ? null : Number(r[3]),
+    situacao: String(r[4] || 'Fechada'), origem: String(r[5] || ''), obs: String(r[6] || ''),
+  })).filter(x => x.cartao && x.fecha && x.venc);
+}
+/**
+ * Calendário de cada cartão: as faturas da aba Faturas e, depois da última, as próximas previstas
+ * (mesmo dia de fechamento e de vencimento da última de verdade, um mês por vez). Buracos entre duas
+ * faturas conhecidas também são previstos assim.
+ */
+function calendarioFaturas_() {
+  if (CAL_CACHE_) return CAL_CACHE_;
+  const cal = { temAlgum: false, porCartao: {} };
+  let reais = [];
+  try { reais = lerFaturasReais_(); } catch (e) { reais = []; }
+  const por = {};
+  reais.forEach(x => { (por[x.cartao] = por[x.cartao] || []).push(x); });
+  Object.keys(por).forEach(c => {
+    const lista = por[c].sort((a, b) => a.venc - b.venc);
+    const seq = [];
+    lista.forEach((x, i) => {
+      if (i > 0) {   // completa meses que faltam entre duas conhecidas
+        const ant = lista[i - 1];
+        for (let j = 1; mesK_(ant.venc) + j < mesK_(x.venc); j++) seq.push({ fecha: addMeses_(ant.fecha, j), venc: addMeses_(ant.venc, j), prevista: true });
+      }
+      if (seq.length && mesK_(seq[seq.length - 1].venc) === mesK_(x.venc)) seq.pop();
+      seq.push({ fecha: x.fecha, venc: x.venc, total: x.total, prevista: x.situacao === 'Prevista', real: x });
+    });
+    const ult = seq[seq.length - 1];
+    for (let j = 1; j <= 24; j++) seq.push({ fecha: addMeses_(ult.fecha, j), venc: addMeses_(ult.venc, j), prevista: true });
+    cal.porCartao[c] = seq;
+    cal.temAlgum = true;
+  });
+  CAL_CACHE_ = cal;
+  return cal;
+}
+/** Fatura conhecida (fechada ou prevista pelo calendário) que vence no mesmo mês de venc. */
+function faturaDoCalendario_(cartao, venc) {
+  const seq = calendarioFaturas_().porCartao[cartao];
+  return seq ? seq.find(e => mesK_(e.venc) === mesK_(venc)) || null : null;
+}
+/**
+ * Vencimento da fatura em que cai uma compra (parcela p) no cartão, pelo calendário de faturas.
+ * Sem fatura de verdade para o cartão, devolve null (vale a fórmula da planilha, pelo dia fixo).
+ * Antes da primeira fatura conhecida vale o dia fixo, exceto se ele já empurra a compra para essa fatura.
+ */
+function vencDaCompra_(d, p, cartao, fechCfg, vencCfg, cal) {
+  const seq = (cal || calendarioFaturas_()).porCartao[cartao];
+  if (!seq || !seq.length) return null;
+  const dia = dia0_(d);
+  const formula = pagamentoDaCompra_(dia, { fecha: fechCfg || 30, vence: vencCfg || 5 });
+  const i = seq.findIndex(e => dia <= e.fecha);
+  let v1;
+  if (i > 0) v1 = seq[i].venc;
+  else if (i === 0) v1 = mesK_(formula) >= mesK_(seq[0].venc) ? seq[0].venc : formula;
+  else v1 = seq[seq.length - 1].venc;
+  if (!(p > 1)) return v1;
+  const alvo = mesK_(v1) + p - 1;
+  const e = seq.find(x => mesK_(x.venc) === alvo);
+  if (e) return e.venc;
+  if (alvo > mesK_(seq[seq.length - 1].venc)) return addMeses_(seq[seq.length - 1].venc, alvo - mesK_(seq[seq.length - 1].venc));
+  return new Date(Math.floor(alvo / 12), alvo % 12, vencCfg || 5);
+}
+/** Grava (ou completa) uma fatura fechada na aba Faturas. Não troca o que foi escrito à mão. */
+function registrarFatura_(f) {
+  const sh = prepararAbaFaturas_();
+  const venc = dia0_(f.venc);
+  const lista = lerFaturasReais_();
+  const x = lista.find(e => e.cartao === f.cartao && mesK_(e.venc) === mesK_(venc));
+  CAL_CACHE_ = null;
+  if (!x && f.soCompletar) return 'sem fatura';   // ex.: CSV chegou antes do e-mail de fechamento
+  if (!x) {
+    sh.appendRow([f.cartao, f.fecha ? dia0_(f.fecha) : '', venc, f.total === undefined || f.total === null ? '' : f.total,
+      f.situacao || 'Fechada', f.origem || '', f.obs || '']);
+    return 'nova';
+  }
+  if (x.origem === 'Manual') return 'manual';
+  let mudou = false;
+  if (f.fecha && x.situacao === 'Prevista') { sh.getRange(x.linha, 2).setValue(dia0_(f.fecha)); mudou = true; }
+  if (f.situacao === 'Fechada' && x.situacao !== 'Fechada') { sh.getRange(x.linha, 5).setValue('Fechada'); mudou = true; }
+  if (f.total !== undefined && f.total !== null && (x.total === null || Math.abs(x.total - f.total) > 0.004)) { sh.getRange(x.linha, 4).setValue(f.total); mudou = true; }
+  if (mudou && f.origem && x.origem.indexOf(f.origem) < 0) sh.getRange(x.linha, 6).setValue((x.origem ? x.origem + ' + ' : '') + f.origem);
+  return mudou ? 'atualizada' : 'igual';
+}
+function prepararAbaFaturas_() {
+  const ss = ss_();
+  let sh = ss.getSheetByName(ABA.FATURAS);
+  if (!sh) {
+    sh = ss.insertSheet(ABA.FATURAS);
+    sh.getRange(1, 1, 1, FAT_CAB.length).setValues([FAT_CAB]).setFontWeight('bold').setBackground('#1F3864').setFontColor('#FFFFFF');
+    sh.setFrozenRows(1);
+    sh.getRange(2, 2, 999, 2).setNumberFormat('dd/MM/yyyy');
+    sh.getRange(2, 4, 999, 1).setNumberFormat('#,##0.00');
+    sh.getRange(1, 2).setNote('Data da última compra que entra nesta fatura (no horário do Brasil). Compras depois dela vão para a próxima fatura e para o valor livre do mês seguinte.');
+    sh.getRange(1, 5).setNote('Fechada = veio do banco. Prevista = data que o banco avisou para o próximo fechamento.');
+    sh.getRange(1, 6).setNote('De onde veio: e-mail do banco, CSV, PDF ou Manual. Linha com Origem "Manual" não é alterada pela automação.');
+  }
+  return sh;
 }
 
 /** API para os outros apps (Carro, Casal, Conta da mãe): mesma entrada de addLancamento. */
@@ -466,7 +602,7 @@ function getReservas(ano, mes) {
   if (!res.length) return [];
   const sh = aba_(ABA.LANC);
   const ult = ultimaLinha_(sh, 1);
-  const v = ult >= 2 ? sh.getRange(2, 1, ult - 1, 9).getValues() : [];
+  const v = ult >= 2 ? sh.getRange(2, 1, ult - 1, 15).getValues().filter(r => !ehRepetida_(r)) : [];
   return res.map(f => {
     let gasto = 0, n = 0;
     v.forEach(r => {
@@ -546,7 +682,7 @@ function contarParecidos(id) {
 /** Linhas da mesma compra (o grupo das parcelas, ou só a linha). Devolve [{linha, r}] em ordem de parcela. */
 function linhasDaCompra_(sh, id) {
   const ult = ultimaLinha_(sh, 1);
-  const v = lerLanc_(sh, ult, COL_DET);
+  const v = lerLanc_(sh, ult, COL_DET, true);   // cru: o índice é a linha da planilha
   const i = v.findIndex(r => String(r[0]) === String(id));
   if (i < 0) throw new Error('Lançamento não encontrado: ' + id);
   const alvo = v[i];
@@ -1314,6 +1450,15 @@ function getTudo(ano, mes, comConfig) {
     gastos: getGastosMes(ano, mes),
     lojas: getLojas(ano, mes),
   };
+  // Valor livre do mês seguinte: compras depois do fechamento real da fatura e parcelas em aberto já ocupam ele.
+  // Só faz a conta olhando o mês atual (ou um futuro), para não pesar ao ver meses antigos.
+  try {
+    const hoje = new Date(), pa = mes === 12 ? ano + 1 : ano, pm = mes === 12 ? 1 : mes + 1;
+    if (pa * 12 + pm > hoje.getFullYear() * 12 + hoje.getMonth() + 1) {
+      const o = getOrcamento(pa, pm);
+      if (o && o.livre) out.livreProximo = { ano: pa, mes: pm, valor: o.livre.valor, gasto: o.livre.gasto };
+    }
+  } catch (e) { /* sem orçamento do mês seguinte */ }
   if (comConfig) out.config = getConfig();
   return out;
 }
@@ -1359,7 +1504,7 @@ function getFaturas(ano, mes) {
     });
     // assinaturas e contas que ainda vão cair neste cartão (calculadas das Contas fixas; não ficam na planilha)
     prev.filter(p => p.f.pagaCom === c.nome).forEach(p => {
-      const pg = pagamentoDaCompra_(p.data, c);
+      const pg = vencDaCompra_(p.data, 1, c.nome, c.fecha, c.vence) || pagamentoDaCompra_(p.data, c);
       const k = pg.getFullYear() * 12 + pg.getMonth();
       if (k < ref - 6 || k > ref + 12) return;
       const x = porVenc[k] = porVenc[k] || { venc: pg, total: 0, seu: 0, n: 0, linhas: [] };
@@ -1367,14 +1512,30 @@ function getFaturas(ano, mes) {
       x.prev.push(Object.assign({}, p, { paga: pg }));
     });
     // a fatura do mês escolhido existe para todos os cartões, mesmo vazia
-    if (Object.keys(porVenc).length && !porVenc[ref]) porVenc[ref] = { venc: new Date(Math.floor(ref / 12), ref % 12, c.vence || 1), total: 0, seu: 0, n: 0, linhas: [] };
+    if (Object.keys(porVenc).length && !porVenc[ref]) {
+      const e = faturaDoCalendario_(c.nome, new Date(Math.floor(ref / 12), ref % 12, 1));
+      porVenc[ref] = { venc: e ? e.venc : new Date(Math.floor(ref / 12), ref % 12, c.vence || 1), total: 0, seu: 0, n: 0, linhas: [] };
+    }
+    // possíveis repetidas (esperando revisão): aparecem na fatura, mas não somam
+    (v.repetidas || []).forEach(r => {
+      if (String(r[6]) !== c.nome || !(r[17] instanceof Date)) return;
+      const k = r[17].getFullYear() * 12 + r[17].getMonth();
+      if (porVenc[k]) (porVenc[k].repetidas = porVenc[k].repetidas || []).push(r);
+    });
     const ks = Object.keys(porVenc).map(Number).sort((a, b) => a - b);
     const faturas = ks.map(k => {
-      const x = porVenc[k], fech = fechamentoDa_(x.venc, c);
+      const x = porVenc[k], cal = faturaDoCalendario_(c.nome, x.venc), fech = cal ? cal.fecha : fechamentoDa_(x.venc, c);
       const f = { k: k, venc: fmt_(x.venc, 'yyyy-MM-dd'), vence: fmt_(x.venc, 'dd/MM'), fecha: fmt_(fech, 'dd/MM'),
         mesNome: MESES_[x.venc.getMonth()] + '/' + String(x.venc.getFullYear()).slice(2),
         situacao: hojeDia > x.venc ? 'Paga' : hojeDia > fech ? 'Fechada' : 'Aberta',
+        fechaReal: !!(cal && cal.real && !cal.prevista), fechaPrevista: !!(cal && !(cal.real && !cal.prevista)),
         total: 0, seu: 0, n: x.n, itens: itensFatura_(x.linhas, totais) };
+      // Conferência com o banco (2.20.0): total da fatura fechada x o que está no Beri
+      if (cal && cal.real && cal.total !== null && cal.total !== undefined && !isNaN(cal.total)) f.banco = Math.round(cal.total * 100) / 100;
+      const rep = itensFatura_(x.repetidas || [], totais) || [];
+      rep.forEach(i => { i.repetida = true; });
+      f.nRepetidas = rep.length;
+      f.repetidasTotal = Math.round(rep.reduce((s2, i) => s2 + i.valor, 0) * 100) / 100;
       const pv = (x.prev || []).map(p => ({
         id: 'PREV-' + p.f.linha + '-' + k, prevista: true, t: p.data.getTime(), compra: fmt_(p.data, 'dd/MM'), paga: fmt_(p.paga, 'dd/MM'),
         desc: String(p.f.nome), tipo: 'Despesa', valor: p.valor, categoria: String(p.f.categoria || ''), conta: c.nome, forma: 'Crédito',
@@ -1386,7 +1547,8 @@ function getFaturas(ano, mes) {
       f.seu = Math.round((x.seu + prevSeu) * 100) / 100;
       f.previsto = Math.round(prevTot * 100) / 100;
       f.nPrev = pv.length;
-      if (Array.isArray(f.itens)) f.itens = pv.concat(f.itens).sort((a, b) => b.t - a.t);
+      if (Array.isArray(f.itens)) f.itens = pv.concat(f.itens, rep).sort((a, b) => b.t - a.t);
+      if (f.banco !== undefined) f.diferenca = Math.round((f.total - f.banco) * 100) / 100;
       return f;
     });
     let doMes = faturas.findIndex(f => f.k === ref);
@@ -1482,8 +1644,10 @@ function getFaturaItens(cartao, vencISO) {
   if (ult < 2) return [];
   const alvo = fmt_(parseData_(vencISO), 'yyyy-MM-dd');
   const v = lerLanc_(sh, ult, COL_DET);
-  const linhas = v.filter(r => r[0] && (r[3] === 'Despesa' || r[3] === 'Reembolso de terceiro' || r[3] === 'Receita') && String(r[6]) === String(cartao) && r[17] instanceof Date && fmt_(r[17], 'yyyy-MM-dd') === alvo);
-  return itensFatura_(linhas, totaisDasCompras_(v)) || [];
+  const daFatura = r => r[0] && (r[3] === 'Despesa' || r[3] === 'Reembolso de terceiro' || r[3] === 'Receita') && String(r[6]) === String(cartao) && r[17] instanceof Date && fmt_(r[17], 'yyyy-MM-dd') === alvo;
+  const tot = totaisDasCompras_(v);
+  const rep = (itensFatura_((v.repetidas || []).filter(daFatura), tot) || []).map(i => Object.assign(i, { repetida: true }));
+  return (itensFatura_(v.filter(daFatura), tot) || []).concat(rep);
 }
 
 /**
@@ -1540,7 +1704,9 @@ function getLancamentosMes(ano, mes) {
   const sh = aba_(ABA.LANC);
   const ult = ultimaLinha_(sh, 1);
   if (ult < 2) return [];
-  return lerLanc_(sh, ult, COL_DET)
+  const v = lerLanc_(sh, ult, COL_DET);
+  const rep = new Set((v.repetidas || []).map(r => String(r[0])));
+  return v.concat(v.repetidas || [])
     .filter(r => r[0] && r[17] instanceof Date && r[17].getFullYear() === ano && r[17].getMonth() === mes - 1)
     .sort((a, b) => b[17] - a[17] || b[1] - a[1])
     .map(r => ({
@@ -1548,6 +1714,7 @@ function getLancamentosMes(ano, mes) {
       desc: r[2], tipo: r[3], valor: Number(r[4]) || 0, categoria: r[5], conta: r[6], forma: r[7],
       dono: r[8], parcela: Number(r[10]) > 1 ? r[9] + '/' + r[10] : '', livre: r[COL_LIVRE - 1] || '', loja: r[COL_LOJA - 1] || '',
       detalhes: r[COL_DET - 1] instanceof Date ? '' : String(r[COL_DET - 1] || ''), obs: String(r[14] || '').slice(0, 200),
+      repetida: rep.has(String(r[0])),
     }));
 }
 

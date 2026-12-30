@@ -306,11 +306,11 @@
   // Uma compra da fatura: valor grande = a parcela; embaixo, de qual parcela é e o total da compra
   function htmlItemFat(x, comData) {
     const sub = [comData ? x.compra : '', x.categoria || 'Sem categoria', x.loja,
-      x.detalhes, x.prevista ? 'ainda não cobrada' : '', x.estorno ? 'crédito na fatura' : ''].filter(Boolean).join(' · ');
+      x.detalhes, x.prevista ? 'ainda não cobrada' : '', x.estorno ? 'crédito na fatura' : '', x.repetida ? 'parece repetida: não soma até você revisar' : ''].filter(Boolean).join(' · ');
     const linhaParc = x.parcela ? `<div class="t2">parcela ${esc(x.parcela)}${x.total ? ` · total <span class="num">${brl(x.total)}</span>` : ''}</div>` : '';
-    return `<div class="item${x.prevista ? ' prevista' : ''}${x.estorno ? ' estorno' : ''}"${x.prevista ? '' : ` data-lanc="${esc(x.id)}"`}><div class="ic ${x.prevista ? 't-roxo' : x.estorno ? 't-green' : x.dono !== EU ? 't-blue' : 't-berry'}">${ic(x.estorno ? 'undo-2' : (ICONE_CAT[x.categoria] || 'receipt'))}</div>
+    return `<div class="item${x.prevista ? ' prevista' : ''}${x.estorno ? ' estorno' : ''}${x.repetida ? ' repetida' : ''}"${x.prevista ? '' : x.repetida ? ` data-revisar="${esc(x.id)}"` : ` data-lanc="${esc(x.id)}"`}><div class="ic ${x.prevista ? 't-roxo' : x.estorno ? 't-green' : x.dono !== EU ? 't-blue' : 't-berry'}">${ic(x.estorno ? 'undo-2' : (ICONE_CAT[x.categoria] || 'receipt'))}</div>
         <div class="corpo"><div class="t1">${esc(x.desc || x.categoria || 'Sem descrição')}</div><div class="t2">${esc(sub)}</div>${linhaParc}</div>
-        <div class="dir"><div class="val num">${brl(x.valor)}</div><div class="t2">${x.prevista ? '<span class="badge prev">prevista</span>' : x.estorno ? '<span class="badge pago">estorno</span>' : x.dono !== EU ? '<span class="badge terc">' + esc(x.dono) + '</span>' : x.revisar ? '<span class="badge pend">revisar</span>' : ''}</div></div></div>`;
+        <div class="dir"><div class="val num">${brl(x.valor)}</div><div class="t2">${x.prevista ? '<span class="badge prev">prevista</span>' : x.estorno ? '<span class="badge pago">estorno</span>' : x.repetida ? '<span class="badge atras">repetida?</span>' : x.dono !== EU ? '<span class="badge terc">' + esc(x.dono) + '</span>' : x.revisar ? '<span class="badge pend">revisar</span>' : ''}</div></div></div>`;
   }
   // Busca na aba Fatura: procura em todas as faturas carregadas do cartão (antigas e próximas)
   function renderBuscaFatura(c, q) {
@@ -320,7 +320,7 @@
     c.faturas.forEach(f => {
       const it = st.fatItens[c.cartao + '|' + f.venc] || (Array.isArray(f.itens) ? f.itens : []);
       const ach = it.filter(x => bateBusca(x, q));
-      if (ach.length) { grupos.push([f, ach]); n += ach.length; tot += ach.reduce((s2, x) => s2 + x.valor, 0); }
+      if (ach.length) { grupos.push([f, ach]); n += ach.length; tot += ach.reduce((s2, x) => s2 + (x.repetida ? 0 : x.valor), 0); }
     });
     const nome = esc(c.cartao.replace(/ cartão$/i, ''));
     if (!n) { $('fatLista').innerHTML = vazio('search', `Nada encontrado para "${esc(q)}" nas faturas do ${nome}.`); return; }
@@ -346,9 +346,15 @@
     const outros = itens ? [...new Set(itens.filter(x => x.dono !== EU).map(x => x.dono))] : [];
     const busca = ($('fatBusca').value || '').trim();
     $('fatResumo').style.borderLeft = '4px solid ' + COR_CARTAO(c.cartao);
-    $('fatResumo').innerHTML = `<div class="topo"><span class="mut">Vence ${esc(f.vence)} · ${f.situacao === 'Aberta' ? 'fecha' : 'fechou'} ${esc(f.fecha)}</span><span class="badge ${SIT_BADGE[f.situacao]}">${f.situacao}</span></div>
+    // Conferência com o banco (fatura fechada): total do banco x o que está no Beri
+    const confere = f.banco === undefined ? '' : Math.abs(f.diferenca) < 0.01
+      ? `<div class="conferencia ok">${ic('circle-check-big', 'sm')}<span>Confere com o banco: <span class="num">${brl(f.banco)}</span></span></div>`
+      : `<div class="conferencia dif">${ic('triangle-alert', 'sm')}<span>Banco: <span class="num">${brl(f.banco)}</span> · Beri: <span class="num">${brl(f.total)}</span> · ${f.diferenca > 0 ? 'sobram' : 'faltam'} <b class="num">${brl(Math.abs(f.diferenca))}</b> no Beri.${f.nRepetidas ? ' ' + (f.nRepetidas === 1 ? 'Há 1 compra que parece repetida' : 'Há ' + f.nRepetidas + ' compras que parecem repetidas') + ' (<span class="num">' + brl(f.repetidasTotal) + '</span>), esperando sua revisão; elas não somam.' : ''} Confira as compras abaixo.</span></div>`;
+    const repAviso = f.banco === undefined && f.nRepetidas ? `<div class="conferencia dif">${ic('copy', 'sm')}<span>${f.nRepetidas === 1 ? '1 compra parece repetida' : f.nRepetidas + ' compras parecem repetidas'} (<span class="num">${brl(f.repetidasTotal)}</span>) e não somam até você revisar.</span></div>` : '';
+    $('fatResumo').innerHTML = `<div class="topo"><span class="mut">Vence ${esc(f.vence)} · ${f.situacao === 'Aberta' ? 'fecha' : 'fechou'} ${esc(f.fecha)}${f.fechaReal ? ' (pelo banco)' : f.situacao === 'Aberta' ? ' (previsão)' : ''}</span><span class="badge ${SIT_BADGE[f.situacao]}">${f.situacao}</span></div>
       <b class="num grande">${brl(f.total)}</b>
       <div class="mut sub">${f.n} ${f.n === 1 ? 'lançamento' : 'lançamentos'}${f.nPrev ? ' + ' + f.nPrev + ' ' + (f.nPrev === 1 ? 'prevista' : 'previstas') + ' (<span class="num">' + brl(f.previsto) + '</span>)' : ''}${terc > 0.004 && f.seu > 0.004 ? ' · seu <span class="num">' + brl(f.seu) + '</span> · de outras pessoas <span class="num">' + brl(terc) + '</span>' : ''}</div>
+      ${confere}${repAviso}
       ${f.seu < 0.005 && f.total > 0.004 ? `<div class="aviso-terc">${ic('users', 'sm')}<span>Nada nesta fatura é seu${outros.length ? ': são compras de ' + esc(outros.join(', ')) : ''}. Não entra nos seus gastos.</span></div>` : ''}`;
     if (busca) return renderBuscaFatura(c, busca);
     if (!itens) {
@@ -362,7 +368,7 @@
       return;
     }
     const porCat = {};
-    itens.forEach(x => { const k = x.categoria || 'Sem categoria'; porCat[k] = (porCat[k] || 0) + x.valor; });
+    itens.forEach(x => { if (x.repetida) return; const k = x.categoria || 'Sem categoria'; porCat[k] = (porCat[k] || 0) + x.valor; });
     const cats = Object.entries(porCat).sort((a, b) => b[1] - a[1]);
     if (st.fat.cat && !porCat[st.fat.cat]) st.fat.cat = '';
     $('fatCats').innerHTML = cats.length > 1 ? `<button type="button" class="chip ${!st.fat.cat ? 'on' : ''}" data-acao="fat-cat" data-cat="">Todas</button>` +
@@ -371,7 +377,7 @@
     requestAnimationFrame(() => setasFaixa('fatCats'));
     const lista = itens.filter(x => !st.fat.cat || (x.categoria || 'Sem categoria') === st.fat.cat);
     if (!lista.length) { $('fatLista').innerHTML = vazio('credit-card', 'Nenhuma compra nesta fatura.'); return; }
-    const tot = lista.reduce((s, x) => s + x.valor, 0);
+    const tot = lista.reduce((s, x) => s + (x.repetida ? 0 : x.valor), 0);
     let html = st.fat.cat ? `<div class="dia">${esc(st.fat.cat)} · <span class="num">${brl(tot)}</span> · ${lista.length} ${lista.length === 1 ? 'compra' : 'compras'}</div>` : '', dia = null;
     lista.forEach(x => {
       const grupo = (x.prevista ? 'p' : 'c') + x.compra;
@@ -441,10 +447,10 @@
     const [nomeIc, cor] = iconeLanc(l);
     const entra = l.tipo === 'Receita' || l.tipo === 'Reembolso de terceiro';
     const sub = [l.conta, l.parcela ? 'parcela ' + l.parcela : '', l.dono !== EU ? l.dono : ''].filter(Boolean).join(' · ');
-    return `<div class="item" data-lanc="${esc(l.id || '')}"><div class="ic ${cor}">${ic(nomeIc)}</div>
+    return `<div class="item${l.repetida ? ' repetida' : ''}" ${l.repetida ? `data-revisar="${esc(l.id || '')}"` : `data-lanc="${esc(l.id || '')}"`}><div class="ic ${cor}">${ic(nomeIc)}</div>
       <div class="corpo"><div class="t1">${esc(l.desc || l.categoria || 'Sem descrição')}</div><div class="t2">${esc(sub)}</div></div>
       <div class="dir"><div class="val num ${entra ? 'pos' : ''}">${entra ? '+' : ''}${brl(l.valor)}</div>
-      <div class="t2">${l.dono !== EU && l.tipo === 'Despesa' ? '<span class="badge terc">terceiro</span>' : esc(l.compra)}</div></div></div>`;
+      <div class="t2">${l.repetida ? '<span class="badge atras">repetida?</span>' : l.dono !== EU && l.tipo === 'Despesa' ? '<span class="badge terc">terceiro</span>' : esc(l.compra)}</div></div></div>`;
   }
 
   function vazio(icone, txt) { return `<div class="vazio">${ic(icone)}${txt}</div>`; }
@@ -523,7 +529,14 @@
       <div class="semanas" style="grid-template-columns:repeat(${nS},1fr)">${L.semanas.map(s => {
         const o2 = s.gasto > s.cota + 0.004;
         return `<div class="s ${s.atual ? 'atual' : ''} ${o2 ? 'over' : 'ok'} ${s.passou ? 'passou' : ''}" data-sem="${s.n}">S${s.n}<b class="num">${brlCurto(s.gasto).replace('R$ ', '')}</b><span class="num">de ${brlCurto(s.cota).replace('R$ ', '')}</span></div>`;
-      }).join('')}</div>`;
+      }).join('')}</div>${htmlLivreProximo()}`;
+  }
+  // Compras depois do fechamento da fatura e parcelas em aberto já ocupam o valor livre do mês seguinte
+  function htmlLivreProximo() {
+    const P = st.dados.livreProximo;
+    if (!P || !(P.gasto > 0.004)) return '';
+    const over = P.gasto > P.valor + 0.004;
+    return `<button type="button" class="livre-prox" data-acao="mes-prox">${ic('calendar-clock', 'sm')}<span><b>${esc(MESES[P.mes - 1])}</b> já tem <span class="num ${over ? 'neg' : ''}">${brl(P.gasto)}</span> de <span class="num">${brl(P.valor)}</span> usados: parcelas e compras feitas depois que a fatura fechou.</span>${ic('chevron-right', 'sm mut')}</button>`;
   }
   function verLivre(abrirSem) {
     const L = (st.dados.orcamento || {}).livre;
