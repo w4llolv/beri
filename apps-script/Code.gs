@@ -4,7 +4,7 @@
  * (Extensões > Apps Script). Veja LEIA-ME.md para instalar.
  */
 
-const VERSAO = '2.20.0';
+const VERSAO = '2.21.0';
 // Planilha "Finanças - núcleo (2027)". Usada se o script não estiver dentro da planilha.
 const PLANILHA_ID = '1nklwec4y6T5zAqLTDXaH2NaBAvOel9sDr7cS9Qva_hU';
 
@@ -16,6 +16,7 @@ const ABA = {
   LISTAS: 'Listas',
   ORC: 'Orçamento',
   FATURAS: 'Faturas',
+  NOMES: 'Nomes',
 };
 const COL_LANC = 15;      // A..O são entrada; P..S são fórmulas
 const COL_FORMULAS = 16;  // P
@@ -36,10 +37,11 @@ const DONO_ESTORNO = 'Estorno a receber';
 const TIPO_CARTAO_OUTRO = 'Cartão de outra pessoa';
 // Coluna V de Lançamentos: detalhes livres (o que era, para quem...). A Observação (O) fica para a automação.
 const COL_DET = 22;
+const COL_BANCO = 23;   // coluna W: nome como veio do banco (não muda; a Descrição é o seu nome)
 // Categorias (2.17.0). Carro é um grupo: no Beri aparece somado como "Carro" e abre por subcategoria;
 // o detalhe de cada uma vai para o Pit Stop.
 const GRUPO_CARRO = 'Carro';
-const CATS_CARRO = ['Combustível', 'Estacionamento e pedágio', 'Manutenção carro', 'Lava-rápido', 'Documentos e seguro do carro'];
+const CATS_CARRO = ['Combustível', 'Estacionamento e pedágio', 'Manutenção carro', 'Lava-rápido', 'Documentos e seguro do carro', 'Acessórios do carro'];
 const CAT_REPASSE = 'Repasse de terceiros';     // dinheiro de outras pessoas (mãe, amiga) e o que você devolve a elas
 const CAT_IMPREVISTOS = 'Imprevistos';           // antes "Outros"
 const CAT_ENTRE_CONTAS = 'Entre minhas contas';  // transferência entre as suas contas (não é gasto nem receita)
@@ -80,7 +82,7 @@ function onOpen() {
     .addItem('Gerar status do próximo mês', 'gerarStatusProximoMes')
     .addItem('Atualizar contas do mês (depois de editar Contas fixas)', 'atualizarContasDoMes')
     .addSeparator()
-    .addItem('Ajustes da versão 2.20.0 (rodar uma vez)', 'ajustesV250')
+    .addItem('Ajustes da versão 2.21.0 (rodar uma vez)', 'ajustesV250')
     .addSeparator()
     .addItem('Ligar automação (e-mails + Pit Stop)', 'instalarAutomacao')
     .addItem('Rodar automação agora', 'automacaoRodarAgora')
@@ -633,7 +635,7 @@ function editarLancamento(id, campos, iguais) {
   }
   if (campos && campos.loja !== undefined) {
     const sh = aba_(ABA.LANC);
-    garantirColuna_(sh, COL_LOJA, 'Loja');
+    garantirColuna_(sh, COL_LOJA, 'Local');
     const ids = sh.getRange(2, 1, ultimaLinha_(sh, 1) - 1, 1).getValues().map(r => String(r[0]));
     const k = ids.indexOf(String(id));
     if (k >= 0) {
@@ -650,6 +652,11 @@ function editarLancamento(id, campos, iguais) {
     const k = ids.indexOf(String(id));
     if (k >= 0) sh.getRange(k + 2, COL_DET).setValue(String(campos.detalhes).trim());
   }
+  // "Usar sempre assim": o nome no banco passa a entrar com este nome, local e categoria (2.21.0)
+  let aplicados = 0;
+  if (campos && campos.sempre !== undefined) {
+    try { aplicados = lembrarNome_(id, campos); } catch (e) { /* sem nome no banco */ }
+  }
   let n = 0;
   if (iguais && campos && campos.categoria) {
     const sh = aba_(ABA.LANC);
@@ -663,7 +670,93 @@ function editarLancamento(id, campos, iguais) {
       }
     });
   }
-  return { ok: true, outros: n };
+  // estorno ligado a esta compra acompanha a categoria nova
+  if (campos && campos.categoria && typeof vincularEstornos_ === 'function') { try { vincularEstornos_(); } catch (e) { /* segue */ } }
+  return { ok: true, outros: n + aplicados, aplicados: aplicados };
+}
+
+/* ---------------- Nomes que o app aprende (aba Nomes) — 2.21.0 ---------------- */
+
+const NOMES_CAB = ['Nome no banco', 'Meu nome', 'Local', 'Categoria', 'Usar sempre assim', 'Atualizado em'];
+/** Chave de um nome do banco: sem acento, sem número e sem símbolos (a maquininha muda o final às vezes). */
+function chaveNome_(s) { return normalizar_(s).replace(/[0-9]/g, '').replace(/\s+/g, ' ').trim().slice(0, 30); }
+/** Nome que não diz o lugar (Pix, "Débito em conta"...): nunca vira regra. */
+function nomeGenerico_(nome, forma) {
+  const n = normalizar_(nome);
+  if (n.replace(/ /g, '').length < 3) return true;
+  if (forma === 'Pix' || forma === 'Transferência') return true;
+  return /^(pix|debito em conta|compra|pagamento|transferencia|boleto|saque|tarifa|recebido|enviado|estorno|shell box)\b/.test(n);
+}
+function prepararAbaNomes_() {
+  const ss = ss_();
+  let sh = ss.getSheetByName(ABA.NOMES);
+  if (!sh) {
+    sh = ss.insertSheet(ABA.NOMES);
+    sh.getRange(1, 1, 1, NOMES_CAB.length).setValues([NOMES_CAB]).setFontWeight('bold').setBackground('#1F3864').setFontColor('#FFFFFF');
+    sh.setFrozenRows(1);
+    sh.getRange(2, 6, 999, 1).setNumberFormat('dd/MM/yyyy');
+    sh.getRange(1, 1).setNote('Como o nome chega do banco ou da notificação. Vários nomes podem ter o mesmo "Meu nome".');
+    sh.getRange(1, 5).setNote('Sim = as próximas compras com este nome entram direto, sem revisão. Não = lugar com vários usos (ex.: Sesc): o app põe só o Local e pede para você revisar.');
+  }
+  return sh;
+}
+/** Regras por chave do nome no banco: {linha, nome, meuNome, local, categoria, sempre}. */
+function lerNomes_() {
+  const sh = ss_().getSheetByName(ABA.NOMES);
+  const out = {};
+  if (!sh || sh.getLastRow() < 2) return out;
+  sh.getRange(2, 1, sh.getLastRow() - 1, 6).getValues().forEach((r, i) => {
+    const k = chaveNome_(r[0]);
+    if (!k) return;
+    out[k] = { linha: i + 2, nome: String(r[0]), meuNome: String(r[1] || '').trim(), local: String(r[2] || '').trim(),
+      categoria: String(r[3] || '').trim(), sempre: String(r[4]).trim() !== 'Não' };
+  });
+  return out;
+}
+/** Grava (ou troca) a regra de um nome do banco. */
+function salvarNome_(nomeBanco, meuNome, local, categoria, sempre) {
+  const k = chaveNome_(nomeBanco);
+  if (!k) return false;
+  const sh = prepararAbaNomes_();
+  const x = lerNomes_()[k];
+  const linha = [String(nomeBanco).trim(), String(meuNome || '').trim(), String(local || '').trim(), String(categoria || '').trim(), sempre ? 'Sim' : 'Não', new Date()];
+  if (x) sh.getRange(x.linha, 1, 1, 6).setValues([linha]);
+  else sh.appendRow(linha);
+  return true;
+}
+/**
+ * Depois de revisar ou editar: lembra o nome no banco deste lançamento e aplica aos outros que ainda
+ * esperam revisão com o mesmo nome (não mexe nos possíveis duplicados). Devolve quantos outros mudaram.
+ */
+function lembrarNome_(id, campos) {
+  const sh = aba_(ABA.LANC);
+  const ult = ultimaLinha_(sh, 1);
+  garantirColuna_(sh, COL_BANCO, 'Nome no banco');
+  const v = sh.getRange(2, 1, ult - 1, COL_BANCO).getValues();
+  const i = v.findIndex(r => String(r[0]) === String(id));
+  if (i < 0) return 0;
+  const r = v[i], banco = String(r[COL_BANCO - 1] || '').trim();
+  if (!banco || nomeGenerico_(banco, r[7]) || r[3] !== 'Despesa') return 0;
+  const sempre = !!campos.sempre;
+  const meu = campos.descricao !== undefined ? campos.descricao : r[2];
+  const local = campos.loja !== undefined ? campos.loja : r[COL_LOJA - 1];
+  const cat = campos.categoria !== undefined ? campos.categoria : r[5];
+  salvarNome_(banco, meu, local, cat, sempre);
+  const k = chaveNome_(banco);
+  let n = 0;
+  v.forEach((x, j) => {
+    if (j === i || x[3] !== 'Despesa' || chaveNome_(x[COL_BANCO - 1]) !== k) return;
+    const obs = String(x[14] || '');
+    if (obs.indexOf('[REVISAR') !== 0 || /^\[REVISAR: possível duplicado/.test(obs)) return;
+    const lin = j + 2;
+    if (local && !String(x[COL_LOJA - 1] || '').trim()) sh.getRange(lin, COL_LOJA).setValue(local);
+    if (!sempre) return;
+    sh.getRange(lin, 3).setValue(meu || x[2]);
+    if (cat) sh.getRange(lin, 6).setValue(cat);
+    sh.getRange(lin, 15).setValue(obs.replace(/^\[REVISAR[^\]]*\]\s*/, ''));
+    n++;
+  });
+  return n;
 }
 
 /** Quantos lançamentos têm descrição parecida com a deste (para o "aplicar a todos"). */
@@ -682,7 +775,7 @@ function contarParecidos(id) {
 /** Linhas da mesma compra (o grupo das parcelas, ou só a linha). Devolve [{linha, r}] em ordem de parcela. */
 function linhasDaCompra_(sh, id) {
   const ult = ultimaLinha_(sh, 1);
-  const v = lerLanc_(sh, ult, COL_DET, true);   // cru: o índice é a linha da planilha
+  const v = lerLanc_(sh, ult, COL_BANCO, true);   // cru: o índice é a linha da planilha
   const i = v.findIndex(r => String(r[0]) === String(id));
   if (i < 0) throw new Error('Lançamento não encontrado: ' + id);
   const alvo = v[i];
@@ -1008,7 +1101,7 @@ function resumoGastos_(lanc, base, itensOrc, totais) {
 function getGastosMes(ano, mes) {
   const sh = aba_(ABA.LANC);
   const ult = ultimaLinha_(sh, 1);
-  const v = ult >= 2 ? lerLanc_(sh, ult, COL_DET) : [];
+  const v = ult >= 2 ? lerLanc_(sh, ult, COL_BANCO) : [];
   const ciclo = cicloDoMes_(ano, mes, v);
   const cfg = lerConfig_();
   const base = Number(cfg['Salário líquido']) || 0;
@@ -1027,7 +1120,7 @@ function ajudaRepasse_(r) {
 function getAno(ano) {
   const sh = aba_(ABA.LANC);
   const ult = ultimaLinha_(sh, 1);
-  const v = ult >= 2 ? lerLanc_(sh, ult, COL_DET) : [];
+  const v = ult >= 2 ? lerLanc_(sh, ult, COL_BANCO) : [];
   const cfg = lerConfig_();
   const base = Number(cfg['Salário líquido']) || 0;
   const hoje = new Date();
@@ -1059,7 +1152,7 @@ function getOrcamento(ano, mes) {
   const itens = lerOrcamento_(mes);
   const sh = aba_(ABA.LANC);
   const ult = ultimaLinha_(sh, 1);
-  const v = ult >= 2 ? lerLanc_(sh, ult, COL_DET) : [];
+  const v = ult >= 2 ? lerLanc_(sh, ult, COL_BANCO) : [];
   const ciclo = cicloDoMes_(ano, mes, v);
   const iniDia = new Date(ciclo.ini.getFullYear(), ciclo.ini.getMonth(), ciclo.ini.getDate());
   const fimDia = new Date(ciclo.fim.getFullYear(), ciclo.fim.getMonth(), ciclo.fim.getDate(), 23, 59);
@@ -1317,7 +1410,7 @@ function getResumo(ano, mes) {
   };
   const porFatura = {};   // "Saiu": as compras no cartão saem das contas de uma vez, na fatura
   if (ult < 2) return out;
-  const v = lerLanc_(sh, ult, COL_DET);
+  const v = lerLanc_(sh, ult, COL_BANCO);
   const deOutros = cartoesDeOutros_();
   // Quem paga em parcelas (ex.: amiga): mostra o esperado x recebido do mês
   const parcelados = new Set(v.filter(r => r[0] && r[3] === 'Despesa' && r[8] !== DONO_PADRAO && Number(r[10]) > 1).map(r => r[8]));
@@ -1483,7 +1576,7 @@ function getFaturas(ano, mes) {
   const cartoes = cartoesCredito_();
   const sh = aba_(ABA.LANC);
   const ult = ultimaLinha_(sh, 1);
-  const v = ult >= 2 ? lerLanc_(sh, ult, COL_DET) : [];
+  const v = ult >= 2 ? lerLanc_(sh, ult, COL_BANCO) : [];
   const hoje = new Date(); const hojeDia = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
   const ref = (ano || hoje.getFullYear()) * 12 + ((mes || hoje.getMonth() + 1) - 1) + 1;   // mês do vencimento da fatura "do mês"
   const prev = previstasNoCartao_(v, hojeDia);
@@ -1634,6 +1727,7 @@ function itensFatura_(linhas, totais) {
         total: Number(r[10]) > 1 && totais && r[11] ? Math.round((totais[r[11] + '|' + r[8]] || 0) * 100) / 100 : 0,
         estorno: r[3] === 'Reembolso de terceiro' || r[3] === 'Receita',
         detalhes: r[COL_DET - 1] instanceof Date ? '' : String(r[COL_DET - 1] || ''),
+        banco: String(r[COL_BANCO - 1] || ''),
       })).map(i => { if (i.estorno) i.valor = -i.valor; return i; });
   } catch (e) { return null; }   // a tela busca pela getFaturaItens
 }
@@ -1643,7 +1737,7 @@ function getFaturaItens(cartao, vencISO) {
   const ult = ultimaLinha_(sh, 1);
   if (ult < 2) return [];
   const alvo = fmt_(parseData_(vencISO), 'yyyy-MM-dd');
-  const v = lerLanc_(sh, ult, COL_DET);
+  const v = lerLanc_(sh, ult, COL_BANCO);
   const daFatura = r => r[0] && (r[3] === 'Despesa' || r[3] === 'Reembolso de terceiro' || r[3] === 'Receita') && String(r[6]) === String(cartao) && r[17] instanceof Date && fmt_(r[17], 'yyyy-MM-dd') === alvo;
   const tot = totaisDasCompras_(v);
   const rep = (itensFatura_((v.repetidas || []).filter(daFatura), tot) || []).map(i => Object.assign(i, { repetida: true }));
@@ -1661,7 +1755,7 @@ function getLojas(ano, mes) {
   const ult = ultimaLinha_(sh, 1);
   const vazio = { ranking: [], rankingMes: [], compras: {}, nomes: [] };
   if (ult < 2 || sh.getMaxColumns() < COL_LOJA) return vazio;
-  const v = lerLanc_(sh, ult, COL_DET);
+  const v = lerLanc_(sh, ult, COL_BANCO);
   const hoje = new Date(); hoje.setHours(23, 59, 0, 0);
   const desde = new Date(); desde.setFullYear(desde.getFullYear() - 1);
   const a = ano || hoje.getFullYear(), m = (mes || hoje.getMonth() + 1) - 1;
@@ -1704,7 +1798,7 @@ function getLancamentosMes(ano, mes) {
   const sh = aba_(ABA.LANC);
   const ult = ultimaLinha_(sh, 1);
   if (ult < 2) return [];
-  const v = lerLanc_(sh, ult, COL_DET);
+  const v = lerLanc_(sh, ult, COL_BANCO);
   const rep = new Set((v.repetidas || []).map(r => String(r[0])));
   return v.concat(v.repetidas || [])
     .filter(r => r[0] && r[17] instanceof Date && r[17].getFullYear() === ano && r[17].getMonth() === mes - 1)
@@ -1714,7 +1808,7 @@ function getLancamentosMes(ano, mes) {
       desc: r[2], tipo: r[3], valor: Number(r[4]) || 0, categoria: r[5], conta: r[6], forma: r[7],
       dono: r[8], parcela: Number(r[10]) > 1 ? r[9] + '/' + r[10] : '', livre: r[COL_LIVRE - 1] || '', loja: r[COL_LOJA - 1] || '',
       detalhes: r[COL_DET - 1] instanceof Date ? '' : String(r[COL_DET - 1] || ''), obs: String(r[14] || '').slice(0, 200),
-      repetida: rep.has(String(r[0])),
+      repetida: rep.has(String(r[0])), banco: String(r[COL_BANCO - 1] || ''),
     }));
 }
 

@@ -1,5 +1,14 @@
 # Versões
 
+## 2.21.0 (01/01/2027)
+- **Nome no banco e Meu nome**: cada lançamento guarda o nome como veio do banco (fixo, em cinza, para conferir com o app do banco) e o seu nome, que você edita e é o que aparece nas listas.
+- **Local** (opcional) em qualquer categoria, como um shopping ou uma loja.
+- **O Beri aprende pelo nome do banco**: ao revisar, "Usar sempre assim" faz as próximas compras com aquele nome entrarem direto com o seu nome, local e categoria, sem revisão. Desmarcado (lugar com vários usos), o Beri lembra só o local e pergunta o resto. Vários nomes do banco podem ter o mesmo nome seu. Pix e nomes genéricos ("Débito em conta") nunca viram regra. As regras ficam na nova aba **Nomes** da planilha.
+- **Revisão só na dúvida**: lugar novo, possível repetida ou lugar com vários usos. A tela mostra o motivo e, nas compras parceladas, "parcela 1 de 2" com o total da compra.
+- **Estorno** ligado à compra entra sem revisão e fica com a categoria da compra (se você corrigir a compra, o estorno acompanha).
+- **Pit Stop**: todos os gastos do carro vão para lá com categoria (combustível, estacionamento, pedágio, manutenção, lava-rápido, documentos e seguro, e a categoria nova **Acessórios do carro**). Compra parcelada vai uma vez, com o total. O recibo do Shell Box tem preferência: a cobrança do Shell Box no banco não vira outro abastecimento. Abastecimento fora do Shell Box vai sem litros, para você completar. Correção ou exclusão no Beri atualiza o Pit Stop, sem apagar o que você preencheu lá.
+- Nome do posto do Shell Box: o e-mail trazia um link no lugar do nome; corrigido.
+
 ## 2.20.0 (30/12/2026)
 - **A fatura fecha quando o banco diz que fechou**: o dia fixo de fechamento virou só previsão. O Beri lê o e-mail de fatura fechada (Nubank, Itaú e PicPay, e o aviso do Notifica Compras) e usa a data real. Quem comprou depois do fechamento já vê a compra na fatura seguinte.
 - **Conferência com o banco**: na fatura fechada aparece o total do banco ao lado do total do Beri. Se bate, mostra "confere"; se não bate, mostra a diferença para você conferir as compras. As datas e totais ficam na nova aba **Faturas** da planilha (pode corrigir à mão; linha com Origem "Manual" a automação não muda).

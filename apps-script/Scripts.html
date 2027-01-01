@@ -158,6 +158,9 @@
     $('rodapeRevisar').classList.toggle('linha2', !editar);
     document.querySelector('#rodapeRevisar button[type="submit"]').lastChild.textContent = editar ? 'Salvar' : 'Confirmar';
     $('boxIguais').hidden = true;
+    $('boxSempre').hidden = true;
+    $('boxBanco').hidden = true;
+    $('lblDesc').textContent = 'Descrição';
     $('boxLivre').hidden = true;
     $('boxAcoesLanc').hidden = true;
     $('boxDet').hidden = !editar;
@@ -178,8 +181,9 @@
     $('rInfo').innerHTML = `${ic('tag', 'sm')} ${esc(x.compra || x.data || '')}${x.paga ? ' · pago em ' + esc(x.paga) : ''}${x.parcela ? ' · parcela ' + esc(x.parcela) : ''}`;
     modoRevisar(true);
     $('boxLivre').hidden = !(x.tipo === 'Despesa' || x.tipo === undefined);
-    $('rLoja').value = x.loja || ''; mostrarLoja('r');
+    $('rLoja').value = st.lojaOrig = x.loja || ''; mostrarLoja('r');
     $('rDet').value = x.detalhes || ''; $('boxDet').hidden = false;
+    mostrarBanco(x, false);
     st.editarItem = x;
     $('boxAcoesLanc').hidden = !((x.tipo === 'Despesa' || x.tipo === undefined) && !x.estorno && (x.dono || EU) === EU && !String(x.id).startsWith('PREV-'));
     $('rLivre').value = x.livre || 'Automático';
@@ -189,12 +193,22 @@
     }).catch(() => {});
     setTimeout(() => abrir('sheetRevisar'), 200);
   }
-  // "Onde comprou" aparece para Compras e Presentes
+  // Local (ex.: Shopping Eldorado) vale para qualquer categoria; em Compras e Presentes o app sugere a loja pelo nome
   const CATS_LOJA = ['Compras', 'Presentes'];
   function mostrarLoja(p) {
-    const box = $(p === 'f' ? 'boxLojaN' : 'boxLoja'), cat = $(p + 'Cat').value, inp = $(p === 'f' ? 'fLoja' : 'rLoja');
-    box.hidden = CATS_LOJA.indexOf(cat) < 0;
-    if (!box.hidden && !inp.value) inp.value = palpiteLoja($(p === 'f' ? 'fDesc' : 'rDesc').value);
+    const cat = $(p + 'Cat').value, inp = $(p === 'f' ? 'fLoja' : 'rLoja');
+    if (CATS_LOJA.indexOf(cat) >= 0 && !inp.value) inp.value = palpiteLoja($(p === 'f' ? 'fDesc' : 'rDesc').value);
+  }
+  // Nome como veio do banco (não muda) + "Usar sempre assim"
+  function mostrarBanco(x, revisar) {
+    const b = x.banco || '';
+    $('boxBanco').hidden = !b;
+    $('rBanco').textContent = b;
+    $('lblDesc').textContent = b ? 'Meu nome' : 'Descrição';
+    const pode = revisar ? !!x.podeLembrar : !!b && (x.tipo === 'Despesa' || x.tipo === undefined) && x.forma !== 'Pix' && x.forma !== 'Transferência' && !x.estorno;
+    $('boxSempre').hidden = !pode;
+    // Na revisão já vem marcado; ao editar, só muda a regra se você marcar
+    $('rSempre').checked = revisar && !/vários usos/.test(x.motivo || '');
   }
   function renderLojas() {
     const L = st.dados.lojas || { ranking: [], rankingMes: [], nomes: [] };
@@ -410,8 +424,16 @@
     $('rValor').value = String(x.valor).replace('.', ',');
     $('rDesc').value = x.desc || '';
     $('rCat').value = x.categoria || ''; $('rConta').value = x.conta || ''; $('rForma').value = x.forma || ''; $('rDono').value = x.dono || EU;
-    $('rLoja').value = x.loja || ''; mostrarLoja('r');
-    $('rInfo').innerHTML = `${ic('sparkles', 'sm')} ${esc(x.origem || 'Automático')} · ${esc(x.data)}${x.duplicado ? ' · <b class="neg">pode ser duplicado de outro lançamento</b>' : ''}`;
+    $('rLoja').value = st.lojaOrig = x.loja || ''; mostrarLoja('r');
+    mostrarBanco(x, true);
+    const partes = [esc(x.origem || 'Automático'), esc(x.data)];
+    if (x.parcela) partes.push('<b>parcela ' + esc(x.parcela.replace('/', ' de ')) + '</b>' + (x.total ? ', total <b class="num">' + brl(x.total) + '</b>' : ''));
+    if (x.estorno) partes.push('estorno ligado à compra; a categoria segue a da compra');
+    const motivo = x.duplicado ? '<b class="neg">pode ser duplicado de outro lançamento</b>'
+      : /vários usos/.test(x.motivo || '') ? 'lugar com vários usos: confira o nome e a categoria'
+      : x.motivo && !/^possível/.test(x.motivo) ? esc(x.motivo) : !x.duplicado && x.podeLembrar ? 'lugar novo' : '';
+    if (motivo) partes.push(motivo);
+    $('rInfo').innerHTML = `${ic('sparkles', 'sm')} ${partes.join(' · ')}`;
     abrir('sheetRevisar');
   }
   function salvarRevisar(ev) {
@@ -419,7 +441,8 @@
     const v = lerValor($('rValor').value);
     const campos = { descricao: $('rDesc').value.trim(), categoria: $('rCat').value, conta: $('rConta').value, forma: $('rForma').value, dono: $('rDono').value };
     if (v > 0) campos.valor = v;
-    if (!$('boxLoja').hidden) campos.loja = $('rLoja').value.trim();
+    if ($('rLoja').value.trim() !== (st.lojaOrig || '')) campos.loja = $('rLoja').value.trim();
+    if (!$('boxSempre').hidden && (!st.modoEditar || $('rSempre').checked)) campos.sempre = $('rSempre').checked;
     if (st.modoEditar && (st.editarItem ? (st.editarItem.detalhes || '') : '') !== $('rDet').value.trim()) campos.detalhes = $('rDet').value.trim();
     if (st.modoEditar) {
       if (!st.editarCompleto) { delete campos.conta; delete campos.forma; delete campos.dono; }
@@ -432,7 +455,10 @@
       return;
     }
     ocupado(true, 'Confirmando…');
-    chamar('editarLancamento', [st.revisarId, campos, false]).then(() => { ocupado(false); fechar(); toast('Lançamento confirmado.'); carregar(false); })
+    chamar('editarLancamento', [st.revisarId, campos, false]).then(r => {
+      ocupado(false); fechar();
+      toast(r && r.aplicados ? `Confirmado. Mais ${r.aplicados} com o mesmo nome no banco também.` : 'Lançamento confirmado.'); carregar(false);
+    })
       .catch(e => { ocupado(false); toast(msgErro(e), true); });
   }
   function descartarRevisar() {
@@ -1079,7 +1105,7 @@
       valorEhTotal: $('fTotal').value === '1', categoria: $('fCat').value, conta: $('fConta').value,
       forma: $('fForma').value, dono: reembAtivo() ? st.cfg.donoReembolso : $('fDono').value, parcelas: $('fParc').value,
       etiqueta: reembAtivo() ? ($('fEtiq').value || st.cfg.etiquetaReembolso) : $('fEtiq').value, obs: $('fObs').value, origem: 'Manual',
-      loja: $('boxLojaN').hidden ? '' : $('fLoja').value.trim(),
+      loja: $('fLoja').value.trim(),
       detalhes: $('fDet').value.trim(),
     };
     if (st.tipo === 'Despesa' && $('fDiv').checked && $('fDivQuem').value) {
@@ -1206,7 +1232,7 @@
   $('fReemb').addEventListener('change', ajustarReemb);
   $('fCat').addEventListener('change', () => mostrarLoja('f'));
   $('rCat').addEventListener('change', () => mostrarLoja('r'));
-  $('fDesc').addEventListener('blur', () => { if (!$('boxLojaN').hidden && !$('fLoja').value) $('fLoja').value = palpiteLoja($('fDesc').value); });
+  $('fDesc').addEventListener('blur', () => { if (CATS_LOJA.indexOf($('fCat').value) >= 0 && !$('fLoja').value) $('fLoja').value = palpiteLoja($('fDesc').value); });
   $('fDesc').addEventListener('input', () => {
     if (st.tipo === 'Despesa' && !$('fReemb').dataset.mexeu && RE_REEMB.test($('fDesc').value)) { $('fReemb').checked = true; ajustarReemb(); }
   });

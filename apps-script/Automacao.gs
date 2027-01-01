@@ -122,7 +122,8 @@ function automacaoRodarAgora() {
       try { fn(cfg, ctx, novos); } catch (e) { res.erros.push(fn.name + ': ' + e.message); }
     });
     if (novos.length) {
-      gravarLinhas_(novos.map(n => n.linha));
+      const ini = gravarLinhas_(novos.map(n => n.linha));
+      try { gravarLocalEBanco_(ini, novos); } catch (e) { res.erros.push('Nome no banco: ' + e.message); }
       try { marcarRepetidasNaPlanilha_(ctx.marcar); } catch (e) { res.erros.push('Repetidas: ' + e.message); }
       marcarFixasPagas_(ctx.fixasMarcar);
       try { substituirFixasNoCartao_(ctx.substituir); } catch (e) { res.erros.push('Contas fixas no cartão: ' + e.message); }
@@ -251,6 +252,7 @@ function contextoLancamentos_(cfg) {
       if (r[5] && String(r[14]).indexOf('[REVISAR') !== 0) ctx.aprendidas[chaveDesc_(r[2])] = r[5];
     });
   }
+  try { ctx.nomes = lerNomes_(); } catch (e) { ctx.nomes = {}; }
   ctx.fixasPendentes = fixasPendentes_();
   ctx.fixasMarcar = [];
   try { ctx.assinInativas = lerFixas_().filter(f => !f.ativa && f.tipo === 'Assinatura'); } catch (e) { ctx.assinInativas = []; }
@@ -265,6 +267,8 @@ function contextoLancamentos_(cfg) {
  */
 function novoAuto_(cfg, ctx, novos, d) {
   const id = 'AUTO-' + d.chave;
+  // Nome como veio do banco/notificação (fica guardado na coluna W; a Descrição pode virar o seu nome)
+  const nomeBanco = limpar_(d.nomeBanco || d.descricao || '');
   if (ctx.ids.has(id)) return null;
   ctx.ids.add(id);
   const valor = Math.round(Math.abs(Number(d.valor)) * 100) / 100;
@@ -334,6 +338,19 @@ function novoAuto_(cfg, ctx, novos, d) {
       marca = '[REVISAR: conta fixa "' + fx.nome + '" marcada como paga]';
     }
   }
+  // Nome que você já ensinou (aba Nomes): entra com o seu nome, local e categoria, sem revisão.
+  // Lugar de vários usos (ex.: Sesc): só o local; o resto você revisa.
+  let local = d.local || '';
+  const regra = !d.categoria && (d.tipo || 'Despesa') === 'Despesa' && !nomeGenerico_(nomeBanco, d.forma) && ctx.nomes
+    ? ctx.nomes[chaveNome_(nomeBanco)] || null : null;
+  if (regra) {
+    if (regra.local) local = regra.local;
+    if (regra.sempre) {
+      if (regra.meuNome) d.descricao = regra.meuNome;
+      if (regra.categoria) d.categoria = regra.categoria;
+      if (marca === AUTO.MARCA) marca = '';
+    } else if (marca === AUTO.MARCA) marca = '[REVISAR: lugar com vários usos' + (regra.local ? ' (' + regra.local + ')' : '') + ']';
+  }
   let categoria = d.categoria || categorizar_(cfg, ctx, d.descricao, d.tipo);
   // Almoço do trabalho: restaurante no crédito, segunda ou quinta (dias de escritório), até R$ 120.
   // Regra aprendida pelo nome (lançamentos já revisados) vem antes desta.
@@ -353,7 +370,7 @@ function novoAuto_(cfg, ctx, novos, d) {
     d.dono || DONO_PADRAO, d.parcela || 1, d.parcelas || 1, d.grupo || '', d.origem, '',
     (marca + ' ' + (d.obs || '')).trim().slice(0, 450),
   ];
-  const n = { linha: linha, suspeito: !!(parecido || parcelaDeCheia), extra: d.extra || null };
+  const n = { linha: linha, suspeito: !!(parecido || parcelaDeCheia), extra: d.extra || null, local: local, nomeBanco: nomeBanco };
   novos.push(n);
   // A compra de valor cheio que já estava lançada passa a ser a repetida (a parcela do banco é a certa)
   if (cheia && !parecido) {
@@ -441,7 +458,8 @@ function parseShellBox_(t) {
     data: dh ? new Date(+dh[3], +dh[2] - 1, +dh[1], 12) : null,
     combustivel: limpar_((t.match(/Combust\S*vel:?\s*([^\n|]+)/i) || [])[1]) || 'Combustível',
     litros: numBR_((t.match(/Litros abastecidos:?\s*([\d.,]+)/i) || [])[1]),
-    posto: limpar_((t.match(/Posto:?\s*([^\n|]+?)(?:\s*CNPJ|\n|\||$)/i) || [])[1]),
+    // "Posto:" com dois-pontos (o e-mail também tem "Encontrar posto" com um link, que não é o nome)
+    posto: limpar_((t.match(/\bPosto:\s*([^\n|<\[(]+?)(?:\s*CNPJ|\n|\||$)/i) || [])[1]),
   };
 }
 
@@ -461,7 +479,7 @@ function lerNubankCsv_(cfg, ctx, novos) {
       lista.forEach(d => {
         if (d.forma === 'Crédito' && d.parcelas > 1 && d.parcela === 1) {
           const n = novoAuto_(cfg, ctx, novos, d);
-          if (n && !n.suspeito) comecos.push(d);
+          if (n && !n.suspeito) comecos.push(Object.assign({}, d, { descricao: n.linha[2], categoria: n.linha[5], local: n.local, nomeBanco: n.nomeBanco }));
         } else lancarNubankConta_(cfg, ctx, novos, d);
       });
       comecos.forEach(d => lancarParcelasFuturas_(cfg, ctx, novos, d));
@@ -798,6 +816,15 @@ function lerFaturasFechadas_(cfg) {
   return n;
 }
 
+/** Colunas U (Local) e W (Nome no banco) das linhas que a automação acabou de gravar. */
+function gravarLocalEBanco_(ini, novos) {
+  const sh = aba_(ABA.LANC);
+  garantirColuna_(sh, COL_LOJA, 'Local');
+  garantirColuna_(sh, COL_BANCO, 'Nome no banco');
+  sh.getRange(ini, COL_LOJA, novos.length, 1).setValues(novos.map(n => [n.local || '']));
+  sh.getRange(ini, COL_BANCO, novos.length, 1).setValues(novos.map(n => [n.nomeBanco || '']));
+}
+
 /** Marca como possível repetida (não soma até revisar) linhas que já estavam na planilha. */
 function marcarRepetidasNaPlanilha_(lista) {
   (lista || []).forEach(x => {
@@ -812,75 +839,173 @@ function marcarRepetidasNaPlanilha_(lista) {
 /* ================= Pit Stop ================= */
 
 /**
- * Envia ao Pit Stop: Combustível -> Abastecimentos; Manutenção carro e pedágio -> Gastos.
- * Só lançamentos revisados (sem [REVISAR]), exceto Shell Box, que já vem certo.
- * Não duplica: confere o id_externo (shellbox:..., nu:..., berry:...).
+ * Pit Stop: o Beri é a fonte dos gastos do carro (2.21.0). A cada execução:
+ *  - Combustível vai para Abastecimentos; o resto do carro vai para Gastos com a categoria do Pit Stop
+ *    (pedagio, estacionamento, manutencao, lavagem, documentos, acessorios);
+ *  - só lançamentos seus, já revisados (o recibo do Shell Box vai sempre), sem as repetidas;
+ *  - compra parcelada vai uma vez, com o valor total, na data da compra;
+ *  - o recibo do Shell Box tem preferência: a cobrança do Shell Box no banco não vira outro abastecimento
+ *    se já existe um recibo de mesmo valor até 3 dias antes ou depois;
+ *  - o que o Beri mandou é atualizado pelo id_externo (data, valor, nome, categoria). Se sumir do Beri,
+ *    em Gastos vira conta = N; em Abastecimentos a obs ganha "[EXCLUÍDO NO BERI]". Km, litros e o que
+ *    você preencheu no Pit Stop não são mexidos. O que o próprio Pit Stop importou não é alterado.
+ *  - "{Pit Stop: serviço S10}" na observação = já cadastrado como serviço: vai com conta = N.
  */
+const PS_SLUG = { 'Estacionamento e pedágio': 'estacionamento', 'Manutenção carro': 'manutencao', 'Lava-rápido': 'lavagem',
+  'Documentos e seguro do carro': 'documentos', 'Acessórios do carro': 'acessorios' };
+const PS_EXCLUIDO = '[EXCLUÍDO NO BERI] ';
+function ehPedagio_(t) { return /pedagio|sem parar|conectcar|veloe|taggy/.test(normalizar_(t)); }
+function extDoBeri_(lid) {
+  lid = String(lid);
+  return lid.indexOf('AUTO-SB-') === 0 ? 'shellbox:' + lid.slice(8) : lid.indexOf('AUTO-NU-') === 0 ? 'nu:' + lid.slice(8) : 'berry:' + lid;
+}
 function sincronizarPitStop_(cfg, novos) {
   const id = String(cfg['Pit Stop - planilha'] || '').trim();
   if (!id) return 0;
-  const desde = cfg['Enviar ao Pit Stop desde'] instanceof Date ? cfg['Enviar ao Pit Stop desde'] : new Date();
+  const desde = cfg['Enviar ao Pit Stop desde'] instanceof Date ? new Date(cfg['Enviar ao Pit Stop desde']) : new Date();
   desde.setHours(0, 0, 0, 0);
   const ps = SpreadsheetApp.openById(id);
   const ab = ps.getSheetByName('Abastecimentos');
   const ga = ps.getSheetByName('Gastos');
   if (!ab || !ga) throw new Error('Abas Abastecimentos/Gastos não encontradas no Pit Stop.');
   const colAb = cabecalho_(ab), colGa = cabecalho_(ga);
-  const extAb = new Set(valoresColuna_(ab, colAb['id_externo']).map(String));
-  const extGa = new Set(valoresColuna_(ga, colGa['id_externo']).map(String));
+  const ler = (sh, col) => sh.getLastRow() < 2 ? [] : sh.getRange(2, 1, sh.getLastRow() - 1, col._n).getValues();
+  const vAb = ler(ab, colAb), vGa = ler(ga, colGa);
+  const g = (row, col, k) => col[k] === undefined ? '' : row[col[k]];
+  const idxAb = {}, idxGa = {};
+  vAb.forEach((r, i) => { const e = String(g(r, colAb, 'id_externo')); if (e) idxAb[e] = i; });
+  vGa.forEach((r, i) => { const e = String(g(r, colGa, 'id_externo')); if (e) idxGa[e] = i; });
+  const doBeriAb = r => String(g(r, colAb, 'origem')) === 'berry' || String(g(r, colAb, 'obs')).indexOf('Enviado pelo Beri') >= 0;
+  const doBeriGa = r => /^berry/.test(String(g(r, colGa, 'origem')));
   const extras = {};
   (novos || []).forEach(n => { if (n.extra) extras[n.linha[0]] = n.extra; });
 
   const sh = aba_(ABA.LANC);
   const ult = ultimaLinha_(sh, 1);
   if (ult < 2) return 0;
-  const linhas = sh.getRange(2, 1, ult - 1, 15).getValues();
+  const nc = Math.min(COL_BANCO, sh.getMaxColumns());
+  const linhas = sh.getRange(2, 1, ult - 1, nc).getValues();
   const totalGrupo = {};
-  linhas.forEach(r => { if (r[11]) totalGrupo[r[11]] = (totalGrupo[r[11]] || 0) + (Number(r[4]) || 0); });
+  linhas.forEach(r => { if (r[11]) totalGrupo[r[11] + '|' + r[8]] = (totalGrupo[r[11] + '|' + r[8]] || 0) + (Number(r[4]) || 0); });
+  const porExt = {};   // todos os lançamentos do Beri pelo id_externo (para saber se algo sumiu)
+  const querAb = [], querGa = [];
+  const recibosSB = linhas.filter(r => String(r[0]).indexOf('AUTO-SB-') === 0).map(r => ({ data: r[1], valor: Number(r[4]) || 0 }));
+  linhas.forEach(r => {
+    const lid = String(r[0] || '');
+    if (!lid) return;
+    const ext = extras[lid] && extras[lid].idExterno ? extras[lid].idExterno : extDoBeri_(lid);
+    const obs = String(r[14] || ''), sbox = lid.indexOf('AUTO-SB-') === 0;
+    const banco = nc >= COL_BANCO ? String(r[COL_BANCO - 1] || '') : '';
+    porExt[ext] = { pendente: obs.indexOf('[REVISAR') === 0 && !ehRepetida_(r) && !sbox };
+    if (r[3] !== 'Despesa' || !(r[1] instanceof Date) || r[8] !== DONO_PADRAO || ehRepetida_(r)) return;
+    if (Number(r[9]) > 1) return;                       // parcelado vai uma vez só, com o total
+    if (obs.indexOf('[REVISAR') === 0 && !sbox) return;  // espera sua revisão
+    const cat = String(r[5] || ''), txt = r[2] + ' ' + banco;
+    const pedagio = ehPedagio_(txt) && (cat === 'Estacionamento e pedágio' || CATS_CARRO.indexOf(cat) < 0);
+    const destino = cat === 'Combustível' ? 'ab' : (PS_SLUG[cat] || pedagio) ? 'ga' : '';
+    if (!destino) return;
+    const total = Math.round((r[11] ? totalGrupo[r[11] + '|' + r[8]] : Number(r[4]) || 0) * 100) / 100;
+    const servico = (obs.match(/\{Pit Stop: serviço (S\d+)\}/) || [])[1] || '';
+    const x = { ext: ext, lid: lid, data: r[1], desc: String(r[2] || ''), total: total, conta: String(r[6] || ''), obs: obs,
+      sbox: sbox, banco: banco, novoOk: r[1] >= desde, servico: servico };
+    if (destino === 'ab') querAb.push(x);
+    else { x.categoria = pedagio ? 'pedagio' : PS_SLUG[cat]; querGa.push(x); }
+    porExt[ext].quer = destino;
+  });
 
   const novosAb = [], novosGa = [];
-  let proxA = proximoNumero_(valoresColuna_(ab, colAb['id']), 'A');
-  linhas.forEach(r => {
-    const [lid, data, desc, tipo, valor, cat, conta, , , parcela] = r;
-    if (!lid || tipo !== 'Despesa' || !(data instanceof Date) || data < desde) return;
-    if (Number(parcela) > 1) return; // parcelado vai uma vez só, com o total
-    const sbox = String(lid).indexOf('AUTO-SB-') === 0;
-    if (String(r[14]).indexOf('[REVISAR') === 0 && !sbox) return;
-    const pedagio = /pedagio|sem parar|conectcar|veloe/.test(normalizar_(desc));
-    const destino = cat === 'Combustível' ? 'ab' : (cat === 'Manutenção carro' || pedagio) ? 'ga' : '';
-    if (!destino) return;
-    const ext = extras[lid] && extras[lid].idExterno ? extras[lid].idExterno
-      : sbox ? 'shellbox:' + String(lid).slice(8)
-      : String(lid).indexOf('AUTO-NU-') === 0 ? 'nu:' + String(lid).slice(8)
-      : 'berry:' + lid;
-    const total = r[11] ? totalGrupo[r[11]] : Number(valor);
-    if (destino === 'ab') {
-      if (extAb.has(ext)) return;
-      extAb.add(ext);
-      const ex = extras[lid] || extrairShellDaObs_(r[14]);
-      const litros = ex.litros || '';
-      const lin = {};
-      lin['id'] = 'A' + String(proxA++).padStart(2, '0');
-      lin['data'] = data; lin['litros'] = litros;
-      lin['preco_litro'] = litros ? Math.round(total / litros * 100) / 100 : '';
-      lin['total'] = total; lin['posto'] = ex.posto || desc; lin['tanque_cheio'] = 'N';
-      lin['obs'] = 'Enviado pelo Beri'; lin['combustivel'] = ex.combustivel || '';
-      lin['origem'] = sbox ? 'shellbox' : 'berry'; lin['id_externo'] = ext;
-      novosAb.push(montarLinha_(colAb, lin));
-    } else {
-      if (extGa.has(ext)) return;
-      extGa.add(ext);
-      const lin = {};
-      lin['data'] = data; lin['descricao'] = desc; lin['valor'] = total;
-      lin['categoria'] = pedagio ? 'pedagio' : 'manutencao';
-      lin['origem'] = 'berry - ' + conta; lin['id_externo'] = ext; lin['conta'] = 'S';
-      lin['obs'] = 'Enviado pelo Beri' + (pedagio ? '' : '. Cadastre o serviço (km, oficina) no Pit Stop.');
-      novosGa.push(montarLinha_(colGa, lin));
+  let mudou = 0;
+  const dia = d => d instanceof Date ? new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() : 0;
+  const set = (shp, col, i, k, val) => { if (col[k] === undefined) return; shp.getRange(i + 2, col[k] + 1).setValue(val); mudou++; };
+  const pareceLink = t => /^\s*[<\[]?https?:|^\s*</.test(String(t || ''));
+
+  // --- Abastecimentos
+  let proxA = proximoNumero_(vAb.map(r => g(r, colAb, 'id')).filter(String), 'A');
+  const usadosSB = new Set();
+  querAb.sort((a, b) => a.data - b.data).forEach(x => {
+    const ex = x.sbox ? (extras[x.lid] || extrairShellDaObs_(x.obs)) : {};
+    const i = idxAb[x.ext];
+    if (i !== undefined) {
+      const r = vAb[i];
+      if (!doBeriAb(r)) return;   // veio do próprio Pit Stop (recibo do Shell Box): não mexe
+      if (pareceLink(g(r, colAb, 'posto')) && ex.posto && !pareceLink(ex.posto)) set(ab, colAb, i, 'posto', ex.posto);
+      const o = String(g(r, colAb, 'obs'));
+      if (o.indexOf(PS_EXCLUIDO) === 0) set(ab, colAb, i, 'obs', o.slice(PS_EXCLUIDO.length));
+      if (x.sbox || String(g(r, colAb, 'origem')) !== 'berry') return;
+      if (dia(g(r, colAb, 'data')) !== dia(x.data)) set(ab, colAb, i, 'data', x.data);
+      if (Math.abs((Number(g(r, colAb, 'total')) || 0) - x.total) > 0.004) {
+        set(ab, colAb, i, 'total', x.total);
+        const l = Number(g(r, colAb, 'litros')) || 0;
+        if (l) set(ab, colAb, i, 'preco_litro', Math.round(x.total / l * 100) / 100);
+      }
+      return;
+    }
+    if (idxGa[x.ext] !== undefined) return;   // o Pit Stop já tem este gasto em Gastos (importado por ele)
+    // Cobrança do Shell Box no banco: o recibo (com litros e posto) tem preferência
+    const ehShell = !x.sbox && /shell ?box/.test(normalizar_(x.desc + ' ' + x.banco).replace(/\s+/g, ' '));
+    if (ehShell) {
+      const perto = (d, v) => Math.abs(dia(d) - dia(x.data)) <= 3 * 864e5 && Math.abs(v - x.total) < 0.015;
+      const k = vAb.findIndex((r, j) => !usadosSB.has(j) && String(g(r, colAb, 'origem')) === 'shellbox' && perto(g(r, colAb, 'data'), Number(g(r, colAb, 'total')) || 0));
+      if (k >= 0) { usadosSB.add(k); return; }
+      if (recibosSB.some(s2 => s2.data instanceof Date && perto(s2.data, s2.valor))) return;   // recibo a caminho
+    }
+    if (!x.novoOk) return;
+    const litros = ex.litros || '';
+    const lin = {
+      id: 'A' + String(proxA++).padStart(2, '0'), data: x.data, litros: litros,
+      preco_litro: litros ? Math.round(x.total / litros * 100) / 100 : '', total: x.total,
+      posto: ex.posto && !pareceLink(ex.posto) ? ex.posto : x.desc, tanque_cheio: 'N',
+      obs: x.sbox ? 'Enviado pelo Beri' : ehShell ? 'Enviado pelo Beri: pago pelo Shell Box, mas o recibo não chegou. Confira.'
+        : 'Enviado pelo Beri (pago no ' + x.conta + '). Complete litros e km.',
+      combustivel: ex.combustivel || '', origem: x.sbox ? 'shellbox' : 'berry', id_externo: x.ext,
+    };
+    novosAb.push(montarLinha_(colAb, lin));
+    idxAb[x.ext] = -1;
+  });
+  // O que o Beri mandou e não existe mais no Beri (ou mudou de categoria)
+  vAb.forEach((r, i) => {
+    const e = String(g(r, colAb, 'id_externo'));
+    if (!e || String(g(r, colAb, 'origem')) !== 'berry') return;
+    const b = porExt[e];
+    if (b && (b.quer === 'ab' || b.pendente)) return;
+    const o = String(g(r, colAb, 'obs'));
+    if (o.indexOf(PS_EXCLUIDO) !== 0) set(ab, colAb, i, 'obs', PS_EXCLUIDO + o);
+  });
+
+  // --- Gastos
+  querGa.forEach(x => {
+    const conta = x.servico ? 'N' : 'S';
+    const obs = 'Enviado pelo Beri' + (x.servico ? '. Já está no serviço ' + x.servico + ' (não soma de novo).'
+      : x.categoria === 'manutencao' ? '. Cadastre o serviço (km, oficina) no Pit Stop.' : '');
+    const i = idxGa[x.ext];
+    if (i !== undefined) {
+      const r = vGa[i];
+      if (!doBeriGa(r)) return;   // importado pelo próprio Pit Stop
+      if (dia(g(r, colGa, 'data')) !== dia(x.data)) set(ga, colGa, i, 'data', x.data);
+      if (String(g(r, colGa, 'descricao')) !== x.desc) set(ga, colGa, i, 'descricao', x.desc);
+      if (Math.abs((Number(g(r, colGa, 'valor')) || 0) - x.total) > 0.004) set(ga, colGa, i, 'valor', x.total);
+      if (String(g(r, colGa, 'categoria')) !== x.categoria) set(ga, colGa, i, 'categoria', x.categoria);
+      if (String(g(r, colGa, 'conta')) !== conta) { set(ga, colGa, i, 'conta', conta); set(ga, colGa, i, 'obs', obs); }
+      return;
+    }
+    if (idxAb[x.ext] !== undefined || !x.novoOk) return;   // já está em Abastecimentos
+    novosGa.push(montarLinha_(colGa, { data: x.data, descricao: x.desc, valor: x.total, categoria: x.categoria,
+      origem: 'berry - ' + x.conta, id_externo: x.ext, conta: conta, obs: obs }));
+    idxGa[x.ext] = -1;
+  });
+  vGa.forEach((r, i) => {
+    const e = String(g(r, colGa, 'id_externo'));
+    if (!e || !doBeriGa(r)) return;
+    const b = porExt[e];
+    if (b && (b.quer === 'ga' || b.pendente)) return;
+    if (String(g(r, colGa, 'conta')) !== 'N') {
+      set(ga, colGa, i, 'conta', 'N');
+      set(ga, colGa, i, 'obs', 'Excluído, devolvido ou mudado de categoria no Beri (não soma).');
     }
   });
   if (novosAb.length) ab.getRange(ultimaLinha_(ab, 1) + 1, 1, novosAb.length, novosAb[0].length).setValues(novosAb);
   if (novosGa.length) ga.getRange(ultimaLinha_(ga, 1) + 1, 1, novosGa.length, novosGa[0].length).setValues(novosGa);
-  return novosAb.length + novosGa.length;
+  return novosAb.length + novosGa.length + mudou;
 }
 
 function extrairShellDaObs_(obs) {
@@ -918,13 +1043,28 @@ function getParaRevisar() {
   const sh = aba_(ABA.LANC);
   const ult = ultimaLinha_(sh, 1);
   if (ult < 2) return [];
-  return sh.getRange(2, 1, ult - 1, 15).getValues()
-    .filter(r => r[0] && String(r[14]).indexOf('[REVISAR') === 0)
-    .map(r => ({
-      id: r[0], data: r[1] instanceof Date ? fmt_(r[1], 'dd/MM/yyyy') : '', desc: r[2], tipo: r[3],
-      valor: Number(r[4]) || 0, categoria: r[5], conta: r[6], forma: r[7], dono: r[8],
-      origem: r[12], obs: r[14], duplicado: String(r[14]).indexOf('possível duplicado') >= 0,
-    }));
+  const nc = Math.min(COL_BANCO, sh.getMaxColumns());
+  const v = sh.getRange(2, 1, ult - 1, nc).getValues().map(r => r.length < COL_BANCO ? r.concat(Array(COL_BANCO - r.length).fill('')) : r);
+  const porGrupo = {};
+  v.forEach(r => { if (r[11]) porGrupo[r[11] + '|' + r[8]] = (porGrupo[r[11] + '|' + r[8]] || 0) + (Number(r[4]) || 0); });
+  const txt = x => x instanceof Date ? '' : String(x || '').trim();
+  return v.filter(r => r[0] && String(r[14]).indexOf('[REVISAR') === 0)
+    .map(r => {
+      const n = Number(r[10]) || 1, val = Number(r[4]) || 0;
+      const motivo = (String(r[14]).match(/^\[REVISAR:?\s*([^\]]*)\]/) || [])[1] || '';
+      return {
+        id: r[0], data: r[1] instanceof Date ? fmt_(r[1], 'dd/MM/yyyy') : '', desc: r[2], tipo: r[3],
+        valor: val, categoria: r[5], conta: r[6], forma: r[7], dono: r[8],
+        origem: r[12], obs: r[14], duplicado: String(r[14]).indexOf('possível duplicado') >= 0,
+        // 2.21.0: nome como veio do banco, local, parcela e valor total da compra, motivo da revisão
+        banco: txt(r[COL_BANCO - 1]), loja: txt(r[COL_LOJA - 1]), motivo: motivo.trim(),
+        parcela: n > 1 ? (Number(r[9]) || 1) + '/' + n : '',
+        // grupo com todas as parcelas: a soma; senão, parcela x quantidade
+        total: n > 1 ? Math.round((r[11] && porGrupo[r[11] + '|' + r[8]] >= val * n * 0.9 ? porGrupo[r[11] + '|' + r[8]] : val * n) * 100) / 100 : 0,
+        estorno: /Estorno de .*\{/.test(String(r[14])),
+        podeLembrar: r[3] === 'Despesa' && !!txt(r[COL_BANCO - 1]) && !nomeGenerico_(txt(r[COL_BANCO - 1]), r[7]),
+      };
+    });
 }
 
 /** Confirma um automático (opcionalmente corrigindo campos) e tira a marca [REVISAR]. */
@@ -1085,12 +1225,23 @@ function vincularEstornos_() {
       sh.getRange(o.linha, 15).setValue(('Devolvida em ' + fmt_(r[1], 'dd/MM') + '. ' + String(o.r[14] || '').replace(/^\[REVISAR[^\]]*\]\s*/, '')).slice(0, 450));
       o.r[8] = DONO_ESTORNO;
     }
-    const marca = confere ? '[REVISAR: estorno ligado sozinho à compra "' + o.r[2] + '". Confira] ' : '';
+    // 2.21.0: estorno ligado à compra não pede revisão; ele fica com a categoria da compra
+    const marca = '';
     sh.getRange(linha, 3, 1, 4).setValues([['Estorno: ' + o.r[2], 'Reembolso de terceiro', val, o.r[5] || r[5]]]);
     sh.getRange(linha, 9).setValue(DONO_ESTORNO);
     sh.getRange(linha, 15).setValue((marca + 'Estorno de "' + o.r[2] + '" {' + o.r[0] + '}. ' + String(r[14] || '').replace(/^\[REVISAR[^\]]*\]\s*/, '')).slice(0, 450));
     usado[o.r[0]] = (usado[o.r[0]] || 0) + val;
     n++;
+  });
+  // Estorno já ligado: acompanha a categoria da compra (se você corrigir a compra, o estorno vai junto)
+  const porId = {};
+  v.forEach(r => { if (r[0]) porId[String(r[0])] = r; });
+  v.forEach((r, i) => {
+    const m = String(r[14]).match(/Estorno de .*?\{([^}]+)\}/);
+    if (!m || r[3] !== 'Reembolso de terceiro') return;
+    const c = porId[m[1]];
+    if (c && c[5] && c[5] !== r[5]) sh.getRange(i + 2, 6).setValue(c[5]);
+    if (/^\[REVISAR: estorno ligado sozinho/.test(String(r[14]))) sh.getRange(i + 2, 15).setValue(String(r[14]).replace(/^\[REVISAR[^\]]*\]\s*/, ''));
   });
   return n;
 }

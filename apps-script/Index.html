@@ -226,7 +226,7 @@
         <div class="campo"><label for="fForma">Forma</label><select id="fForma"></select></div>
         <div class="campo"><label for="fCat">Categoria</label><select id="fCat"></select></div>
       </div>
-      <div class="campo" id="boxLojaN" hidden><label for="fLoja">Onde comprou</label><input id="fLoja" list="dlLojas" placeholder="Ex.: Shopee, Amazon, Cacau Show" autocomplete="off"></div>
+      <div class="campo" id="boxLojaN"><label for="fLoja">Local (opcional)</label><input id="fLoja" list="dlLojas" placeholder="Ex.: Shopping Eldorado, Shopee, Sesc" autocomplete="off"></div>
       <div class="campo"><label for="fDet">Detalhes (opcional)</label><input id="fDet" placeholder="Ex.: presente de aniversário, peça do carro"></div>
       <label class="check" id="boxReemb"><input type="checkbox" id="fReemb"><span><b>Vou receber de volta</b><small>Fisioterapia, terapia: não conta como gasto seu e fica em "Te devem" até o reembolso chegar.</small></span></label>
       <div class="campo" id="boxDono"><label for="fDono">De quem é o dinheiro</label><select id="fDono"></select></div>
@@ -272,7 +272,8 @@
     <form id="formRevisar" autocomplete="off">
       <div class="dica" id="rInfo"></div>
       <div class="valor-grande"><span>R$</span><input id="rValor" inputmode="decimal" aria-label="Valor"></div>
-      <div class="campo"><label for="rDesc">Descrição</label><input id="rDesc"></div>
+      <div class="campo" id="boxBanco" hidden><label>Nome no banco</label><div class="nome-banco" id="rBanco"></div></div>
+      <div class="campo"><label for="rDesc" id="lblDesc">Descrição</label><input id="rDesc"></div>
       <div class="linha2">
         <div class="campo"><label for="rCat">Categoria</label><select id="rCat"></select></div>
         <div class="campo"><label for="rConta">Conta ou cartão</label><select id="rConta"></select></div>
@@ -281,7 +282,7 @@
         <div class="campo"><label for="rForma">Forma</label><select id="rForma"></select></div>
         <div class="campo"><label for="rDono">De quem é</label><select id="rDono"></select></div>
       </div>
-      <div class="campo" id="boxLoja" hidden><label for="rLoja">Onde comprou</label><input id="rLoja" list="dlLojas" placeholder="Ex.: Shopee, Amazon, Cacau Show" autocomplete="off"></div>
+      <div class="campo" id="boxLoja"><label for="rLoja">Local (opcional)</label><input id="rLoja" list="dlLojas" placeholder="Ex.: Shopping Eldorado, Shopee, Sesc" autocomplete="off"></div>
       <div class="campo" id="boxDet"><label for="rDet">Detalhes (opcional)</label><input id="rDet" placeholder="Ex.: presente de aniversário, peça do carro"></div>
       <div class="campo" id="boxLivre" hidden><label for="rLivre">No valor livre</label><select id="rLivre">
         <option value="Automático">Automático (o app decide)</option><option value="Semana">Semana (rolê)</option>
@@ -290,6 +291,7 @@
         <button type="button" class="btn sec" data-acao="abrir-devolver"><svg class="i"><use href="#i-undo-2"/></svg>Devolvi</button>
         <button type="button" class="btn sec" data-acao="abrir-dividir"><svg class="i"><use href="#i-users"/></svg>Dividir</button>
       </div>
+      <label class="check" id="boxSempre" hidden><input type="checkbox" id="rSempre" checked><span><b>Usar sempre assim</b><small>As próximas compras com este nome no banco já entram com este nome, local e categoria, sem revisão. Desmarque se o lugar tem vários usos (ex.: Sesc): o app lembra só o local e pergunta o resto.</small></span></label>
       <label class="check" id="boxIguais" hidden><input type="checkbox" id="rIguais" checked><span><b id="rIguaisTit">Mudar também os parecidos</b><small>A categoria vale para os outros lançamentos com a mesma descrição, e as próximas compras nesse lugar já vêm com ela.</small></span></label>
       <div class="rodape-sheet linha2" id="rodapeRevisar">
         <button type="button" class="btn sec" data-acao="descartar"><svg class="i"><use href="#i-x"/></svg>Descartar</button>
